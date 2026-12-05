@@ -36,7 +36,8 @@ Self-hostable reader for RSS, newsletters and creators. Learns from scroll depth
   rename, merge, boost or mute.
 - **Runs on your machine.** Embeddings are computed locally. An LLM key is
   optional; without one, summaries are extracts and nothing leaves your
-  server.
+  server. The default endpoint is Groq (`api.groq.com`). xAI Grok is a
+  separate provider: set `XAI_API_KEY` (see [Configuration](docs/CONFIGURATION.md)).
 
 ## Compared with other readers
 

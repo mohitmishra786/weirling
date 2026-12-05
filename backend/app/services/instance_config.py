@@ -51,6 +51,9 @@ FIELDS: tuple[Field, ...] = (
         aliases=("groq_summarization_model",),
     ),
     Field("llm_model_fast", "llm", "Fast model (summaries)", aliases=("groq_fast_model",)),
+    Field("xai_api_key", "llm", "xAI API key", secret=True),
+    Field("xai_base_url", "llm", "xAI base URL"),
+    Field("xai_model", "llm", "xAI model"),
     Field("smtp_host", "smtp", "SMTP host"),
     Field("smtp_port", "smtp", "SMTP port", kind=int),
     Field("smtp_user", "smtp", "SMTP username"),
@@ -102,7 +105,9 @@ def coerce(field: Field, raw: str) -> object:
         return number
     if field.choices and value not in field.choices:
         raise ValueError(f"{field.label} must be one of: {', '.join(field.choices)}")
-    if field.key == "llm_base_url" and not value.startswith(("https://", "http://")):
+    if field.key in ("llm_base_url", "xai_base_url") and not value.startswith(
+        ("https://", "http://")
+    ):
         raise ValueError("Base URL must start with https:// or http://")
     return value
 

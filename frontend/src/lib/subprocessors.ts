@@ -18,6 +18,14 @@ export const SUBPROCESSORS: Subprocessor[] = [
       "Content policy prohibits certain content classes; the digest/summarization use is compliant. No cold email. Summaries are cached to limit calls.",
   },
   {
+    service: "xAI Grok (optional)",
+    usedFor: "Summarization when XAI_API_KEY is set",
+    dataSent: "Article title + text",
+    location: "See docs.x.ai regions",
+    termsNotes:
+      "Not Groq. OpenAI-compatible API at https://api.x.ai/v1. Off until the key is set.",
+  },
+  {
     service: "OpenAI (optional fallback)",
     usedFor: "Summarization when OPENAI_FALLBACK_ENABLED=true",
     dataSent: "Article title + text",

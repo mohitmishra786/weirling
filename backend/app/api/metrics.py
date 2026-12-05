@@ -97,6 +97,8 @@ async def llm_status(
         "model_fast": s.llm_model_fast,
         # Claude, tried before the models above when its key is set.
         "claude_model": s.anthropic_model if s.anthropic_api_key else None,
+        # xAI Grok (XAI_API_KEY). Separate from Groq, which is LLM_BASE_URL.
+        "xai_model": s.xai_model if s.xai_api_key else None,
         "openai_fallback_enabled": s.openai_fallback_enabled and bool(s.openai_api_key),
         # The embedder that is really running, not just the configured one (#195).
         "embedding_model": embedder["name"],

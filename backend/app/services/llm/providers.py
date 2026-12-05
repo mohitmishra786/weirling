@@ -1,10 +1,12 @@
 """The instance's LLM providers, tried in order.
 
 Claude (ANTHROPIC_API_KEY) comes first when it is set, with ANTHROPIC_MODEL
-for every task; the OpenAI-compatible LLM_* endpoint (Groq by default) takes
-whatever Claude can't answer, with its per-task models. A provider that
-returns None, or is benched or cooling down, is passed over; None from the
-whole chain means the caller keeps its extractive fallback.
+for every task. xAI Grok (XAI_API_KEY, not Groq) is next when it is set, with
+XAI_MODEL on the OpenAI-compatible endpoint. The OpenAI-compatible LLM_*
+endpoint (Groq by default) takes whatever those can't answer, with its
+per-task models. A provider that returns None, or is benched or cooling down,
+is passed over; None from the whole chain means the caller keeps its
+extractive fallback.
 """
 
 from __future__ import annotations
@@ -76,7 +78,7 @@ class ProviderChain:
 
 
 def instance_chain() -> ProviderChain:
-    """Claude first when configured, then LLM_*. Build once per process so
+    """Claude, then xAI Grok, then LLM_*. Build once per process so
     rate buckets, benches and cooldowns persist between calls."""
     from app.services.llm.anthropic_client import AnthropicClient
     from app.services.llm.client import LLMClient
@@ -85,5 +87,13 @@ def instance_chain() -> ProviderChain:
     links: list[Link] = []
     if settings.anthropic_api_key:
         links.append(Link("claude", AnthropicClient(), model=settings.anthropic_model))
+    if settings.xai_api_key:
+        links.append(
+            Link(
+                "xai",
+                LLMClient(base_url=settings.xai_base_url, api_key=settings.xai_api_key),
+                model=settings.xai_model,
+            )
+        )
     links.append(Link("llm", LLMClient()))
     return ProviderChain(links)
