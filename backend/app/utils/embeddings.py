@@ -72,13 +72,13 @@ def container_cpus() -> int:
     import os
 
     limits: list[int] = []
-    try:
+    # cgroup v2 CPU quota, e.g. "200000 100000" for 2 CPUs. Missing outside
+    # a container (macOS, cgroup v1) or unparsable: fall through to affinity.
+    with contextlib.suppress(OSError, ValueError):
         with open("/sys/fs/cgroup/cpu.max") as f:
             quota, period = f.read().split()[:2]
         if quota != "max":
             limits.append(math.ceil(int(quota) / int(period)))
-    except (OSError, ValueError):
-        pass
     with contextlib.suppress(AttributeError, OSError):  # no affinity API on macOS
         limits.append(len(os.sched_getaffinity(0)))
     if not limits:
