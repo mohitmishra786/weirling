@@ -166,7 +166,7 @@ class Settings(BaseSettings):
     # arbitrary hosts. Keys are encrypted with SECRETS_ENCRYPTION_KEY.
     byok_allowed_base_urls: str = (
         "https://api.groq.com/openai/v1,https://api.openai.com/v1,"
-        "https://openrouter.ai/api/v1,https://api.together.xyz/v1,"
+        "https://api.x.ai/v1,https://openrouter.ai/api/v1,https://api.together.xyz/v1,"
         "https://api.fireworks.ai/inference/v1,https://api.deepinfra.com/v1/openai"
     )
     # Claude, tried before LLM_* when ANTHROPIC_API_KEY is set. Every task
@@ -185,6 +185,13 @@ class Settings(BaseSettings):
     openai_api_key: str = ""
     openai_base_url: str = "https://api.openai.com/v1"
     openai_model: str = ""
+    # xAI Grok, via the OpenAI-compatible chat completions API. This is not
+    # Groq (api.groq.com). Tried after Claude and before LLM_* when the key
+    # is set. Base URL, auth header and default model id are from docs.x.ai
+    # (https://api.x.ai/v1, Authorization: Bearer, model grok-4.7).
+    xai_api_key: str = ""
+    xai_base_url: str = "https://api.x.ai/v1"
+    xai_model: str = "grok-4.7"
     # Comma-separated origins allowed in addition to FRONTEND_URL.
     cors_extra_origins: str = ""
     rate_limit_feedback_per_minute: int = 60
@@ -548,7 +555,11 @@ class Settings(BaseSettings):
     @property
     def llm_model_label(self) -> str:
         """The model most calls go to, for health and status pages."""
-        return self.anthropic_model if self.anthropic_api_key else self.llm_model_primary
+        if self.anthropic_api_key:
+            return self.anthropic_model
+        if self.xai_api_key:
+            return self.xai_model
+        return self.llm_model_primary
 
     def model_for(self, task: str) -> str:
         """The model id for an LLM task: summary, topics, synthesis or interests (#225)."""
@@ -581,7 +592,7 @@ class Settings(BaseSettings):
         When False, summaries are extractive and onboarding falls back to
         keyword topic extraction. The health endpoint reports this explicitly.
         """
-        return bool(self.llm_api_key or self.anthropic_api_key) or (
+        return bool(self.llm_api_key or self.anthropic_api_key or self.xai_api_key) or (
             self.openai_fallback_enabled and bool(self.openai_api_key) and bool(self.openai_model)
         )
 

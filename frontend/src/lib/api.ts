@@ -521,6 +521,7 @@ export const api = {
         llm_configured: boolean;
         model_primary: string;
         model_fast: string;
+        xai_model?: string | null;
         openai_fallback_enabled: boolean;
         embedding_model?: string;
         embedding_is_hash?: boolean;

@@ -205,9 +205,95 @@ async def test_groq_daily_cap_is_skipped_until_its_retry_after():
 def test_instance_chain_puts_claude_first_only_when_configured(monkeypatch):
     settings = get_settings()
     monkeypatch.setattr(settings, "anthropic_api_key", "")
+    monkeypatch.setattr(settings, "xai_api_key", "")
     assert [link.name for link in instance_chain().links] == ["llm"]
     monkeypatch.setattr(settings, "anthropic_api_key", "sk-test")
     chain = instance_chain()
     assert [link.name for link in chain.links] == ["claude", "llm"]
     assert chain.links[0].model == settings.anthropic_model
     assert settings.llm_configured
+
+
+def test_xai_defaults_match_docs():
+    """Model id and base URL are the ones named on docs.x.ai, not invented."""
+    from app.config import Settings
+
+    assert Settings.model_fields["xai_base_url"].default == "https://api.x.ai/v1"
+    assert Settings.model_fields["xai_model"].default == "grok-4.7"
+    assert "api.x.ai" in Settings.model_fields["byok_allowed_base_urls"].default
+
+
+def test_instance_chain_inserts_xai_between_claude_and_llm(monkeypatch):
+    settings = get_settings()
+    monkeypatch.setattr(settings, "anthropic_api_key", "sk-test")
+    monkeypatch.setattr(settings, "xai_api_key", "xai-test")
+    monkeypatch.setattr(settings, "xai_base_url", "https://api.x.ai/v1")
+    monkeypatch.setattr(settings, "xai_model", "grok-4.7")
+    chain = instance_chain()
+    assert [link.name for link in chain.links] == ["claude", "xai", "llm"]
+    xai = chain.links[1]
+    assert xai.model == "grok-4.7"
+    assert xai.client.base_url == "https://api.x.ai/v1"
+    assert xai.client.api_key == "xai-test"
+    assert settings.llm_configured
+
+    monkeypatch.setattr(settings, "anthropic_api_key", "")
+    monkeypatch.setattr(settings, "llm_api_key", "")
+    assert [link.name for link in instance_chain().links] == ["xai", "llm"]
+    assert settings.llm_model_label == "grok-4.7"
+    assert settings.llm_configured
+
+
+def _xai(handler) -> LLMClient:
+    async def no_sleep(_: float) -> None:
+        return None
+
+    return LLMClient(
+        base_url="https://api.x.ai/v1",
+        api_key="xai-test",
+        transport=httpx.MockTransport(handler),
+        sleep=no_sleep,
+        tpm=100_000,
+        rpm=1_000,
+    )
+
+
+@pytest.mark.asyncio
+async def test_xai_posts_chat_completions_with_bearer_key_and_configured_model():
+    seen: dict[str, object] = {}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen["url"] = str(request.url)
+        seen["auth"] = request.headers["authorization"]
+        seen["model"] = json.loads(request.content)["model"]
+        return httpx.Response(200, json={"choices": [{"message": {"content": "from xai"}}]})
+
+    text = await _xai(handler).complete(
+        model="grok-4.7", messages=[{"role": "user", "content": "hi"}]
+    )
+    assert text == "from xai"
+    assert seen == {
+        "url": "https://api.x.ai/v1/chat/completions",
+        "auth": "Bearer xai-test",
+        "model": "grok-4.7",
+    }
+
+
+@pytest.mark.asyncio
+async def test_xai_failure_falls_through_to_llm(monkeypatch):
+    settings = get_settings()
+    monkeypatch.setattr(settings, "anthropic_api_key", "")
+
+    def xai_down(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(503, json={})
+
+    groq_models: list[str] = []
+    chain = ProviderChain(
+        [
+            Link("xai", _xai(xai_down), model="grok-4.7"),
+            Link("llm", _groq(_groq_ok(groq_models))),
+        ]
+    )
+    result = await LLMSummarizer(llm=chain).summarize("T", "Body")
+    assert result is not None and result.headline == "Groq wrote this"
+    assert groq_models == [settings.llm_model_fast]
