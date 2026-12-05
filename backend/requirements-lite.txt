@@ -25,7 +25,10 @@ pydantic-settings==2.16.3
 email-validator==2.4.0
 
 # Cache / Queue
-redis==5.3.1
+# kombu 5.7 (required by celery 5.7) needs redis-py >=6.4,<9; kombu is
+# pinned so a new release can't change the Redis client under us.
+redis==6.4.0
+kombu==5.7.0
 celery==5.7.0
 # Prometheus exposition at GET /metrics (#170).
 prometheus-client==0.26.0
