@@ -43,5 +43,7 @@ jobs:
         run: |
           cd backend && PYTHONPATH=. python3 scripts/license_report.py --write --check
           # The committed docs/licenses.md must match a fresh regeneration.
-          git diff --exit-code -- docs/licenses.md || {
+          # The path is relative to backend/ here: "docs/licenses.md" named a
+          # file that doesn't exist, so the diff was always empty.
+          git diff --exit-code -- ../docs/licenses.md || {
             echo "::error::docs/licenses.md is stale — run 'make licenses' and commit"; exit 1; }

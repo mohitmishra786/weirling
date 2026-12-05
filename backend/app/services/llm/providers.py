@@ -20,7 +20,8 @@ logger = get_logger(__name__)
 
 class Provider(Protocol):
     @property
-    def api_key(self) -> str: ...
+    def api_key(self) -> str:
+        """The key in use; empty when the provider isn't configured."""
 
     async def complete(
         self,
@@ -30,11 +31,13 @@ class Provider(Protocol):
         max_tokens: int = 1024,
         temperature: float = 0.1,
         json_mode: bool = False,
-    ) -> str | None: ...
+    ) -> str | None:
+        """The reply text, or None when the provider can't answer."""
 
     async def complete_json(
         self, *, model: str, system: str, user: str, max_tokens: int = 1024
-    ) -> dict[str, Any] | None: ...
+    ) -> dict[str, Any] | None:
+        """A JSON object from the reply, or None."""
 
 
 @dataclass
