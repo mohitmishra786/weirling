@@ -1,6 +1,6 @@
 # Web framework
 fastapi==0.165.0
-uvicorn[standard]==0.54.0
+uvicorn[standard]==0.55.0
 python-multipart==0.0.34
 
 # MCP server (official SDK, #262)
@@ -51,9 +51,9 @@ feedparser==6.0.14
 httpx==0.29.0
 # Lets httpx decode Accept-Encoding: br on feed responses.
 brotli==1.2.1
-playwright==1.65.2
+playwright==1.65.3
 beautifulsoup4==4.15.0
-lxml==6.2.0
+lxml==6.2.1
 listparser==0.20
 trafilatura==1.12.2
 nh3==0.3.8
