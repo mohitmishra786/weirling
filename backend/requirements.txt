@@ -1,13 +1,13 @@
 # Web framework
-fastapi==0.165.0
-uvicorn[standard]==0.54.0
+fastapi==0.167.0
+uvicorn[standard]==0.56.0
 python-multipart==0.0.34
 
 # MCP server (official SDK, #262)
 mcp==2.3.0
 
 # Database
-sqlalchemy[asyncio]==2.1.9
+sqlalchemy[asyncio]==2.1.10
 asyncpg==0.32.0
 psycopg2-binary==2.9.13
 alembic==1.20.1
@@ -21,7 +21,7 @@ cryptography==50.0.2
 
 # Settings
 pydantic==2.14.4
-pydantic-settings==2.16.3
+pydantic-settings==2.16.4
 email-validator==2.4.0
 
 # Cache / Queue
@@ -51,9 +51,9 @@ feedparser==6.0.14
 httpx==0.29.0
 # Lets httpx decode Accept-Encoding: br on feed responses.
 brotli==1.2.1
-playwright==1.65.2
+playwright==1.66.0
 beautifulsoup4==4.15.0
-lxml==6.2.0
+lxml==6.2.1
 listparser==0.20
 trafilatura==1.12.2
 nh3==0.3.8
@@ -63,7 +63,7 @@ defusedxml==0.7.1
 jinja2==3.1.6
 
 # Observability — error tracking (opt-in via SENTRY_DSN)
-sentry-sdk==2.77.0
+sentry-sdk==2.78.0
 
 # Testing
 # pytest-asyncio==1.5.0 requires pytest>=8.4,<10 (supports pytest 9).
