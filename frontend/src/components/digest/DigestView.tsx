@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import { X } from "lucide-react";
 import type { Digest, DigestItem } from "../../lib/types";
 import { DigestSection } from "./DigestSection";
@@ -123,7 +124,11 @@ export function DigestView({ digest, userCreatedAt }: DigestViewProps) {
   }, {});
 
   const [isNewUser, setIsNewUser] = useState(false);
-  // Quiet-day catch-up (#142): the builder labels fallback items.
+  const estimatedMinutes = digest.items.reduce((sum, { content, signal_breakdown }) => {
+    const estimate = signal_breakdown?.edition_minutes;
+    const minutes = typeof estimate === "number" ? estimate : content?.reading_time_minutes;
+    return sum + (minutes && minutes > 0 ? minutes : 5);
+  }, 0);
   const quietDay = digest.items.some((i) => Boolean(i.signal_breakdown?.fallback_reason));
 
   useEffect(() => {
@@ -148,7 +153,8 @@ export function DigestView({ digest, userCreatedAt }: DigestViewProps) {
             month: "long",
             day: "numeric",
           })}{" "}
-          · {digest.total_items} items
+          · {digest.total_items} {digest.total_items === 1 ? "item" : "items"}
+          {estimatedMinutes > 0 && <> · About {estimatedMinutes} min to read</>}
         </p>
       </header>
 
@@ -159,6 +165,13 @@ export function DigestView({ digest, userCreatedAt }: DigestViewProps) {
         <div className="min-w-0">
           {isNewUser && showFirstDigest && (
             <FirstDigestBanner onDismiss={() => setShowFirstDigest(false)} />
+          )}
+
+          {digest.items.length === 0 && (
+            <p role="status">
+              No articles fit this edition. <Link className="underline" href="/feed">Browse your feed</Link>
+              {" "}or <Link className="underline" href="/preferences">adjust your reading time</Link>.
+            </p>
           )}
 
           {quietDay && (

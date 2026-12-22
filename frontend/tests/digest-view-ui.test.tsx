@@ -47,9 +47,19 @@ describe("DigestView", () => {
     expect(screen.getByText(/Your sources were quiet today/)).toBeInTheDocument();
   });
 
+  it("uses the estimate recorded at selection even after a summary changes it", () => {
+    render(<DigestView digest={digest({ edition_minutes: 4 })} />);
+    expect(screen.getByText(/About 4 min to read/)).toBeInTheDocument();
+  });
+
+  it("offers a way out when nothing fits", () => {
+    render(<DigestView digest={{ ...digest({}), total_items: 0, items: [] }} />);
+    expect(screen.getByRole("link", { name: "Browse your feed" })).toHaveAttribute("href", "/feed");
+  });
+
   it("shows the item count and no banner on a normal day", () => {
     render(<DigestView digest={digest({ semantic: 0.5 })} />);
-    expect(screen.getByText(/1 items/)).toBeInTheDocument();
+    expect(screen.getByText(/1 item · About 6 min to read/)).toBeInTheDocument();
     expect(screen.queryByText(/Your sources were quiet today/)).not.toBeInTheDocument();
   });
 });

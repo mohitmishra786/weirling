@@ -22,6 +22,7 @@ class User(Base):
     digest_frequency: Mapped[str] = mapped_column(String, default="daily")
     digest_time_morning: Mapped[time] = mapped_column(Time, default=time(7, 0))
     digest_max_items: Mapped[int] = mapped_column(Integer, default=12)
+    digest_minutes: Mapped[int | None] = mapped_column(Integer, nullable=True)
     # True once the user set digest_max_items explicitly: the length learner
     # must not clobber an explicit choice (UX-02).
     digest_length_locked: Mapped[bool] = mapped_column(

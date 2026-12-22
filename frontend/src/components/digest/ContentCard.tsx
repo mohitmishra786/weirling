@@ -31,6 +31,8 @@ export function ContentCard({
   section,
 }: ContentCardProps) {
   const router = useRouter();
+  const estimate = signalBreakdown?.edition_minutes;
+  const minutes = typeof estimate === "number" ? estimate : content.reading_time_minutes;
   const [showWhy, setShowWhy] = useState(false);
   const whyRef = useRef<HTMLDivElement | null>(null);
   const whyButton = useRef<HTMLButtonElement | null>(null);
@@ -130,8 +132,8 @@ export function ContentCard({
         {content.author && (
           <span className="font-medium text-stone-600 dark:text-stone-300">{content.author}</span>
         )}
-        {content.reading_time_minutes && (
-          <span>{content.reading_time_minutes} min read</span>
+        {minutes && (
+          <span>{minutes} min read</span>
         )}
         {content.published_at && (
           <span>{new Date(content.published_at).toLocaleDateString()}</span>

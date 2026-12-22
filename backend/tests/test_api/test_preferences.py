@@ -144,3 +144,21 @@ async def test_interest_graph_serves_the_map(client, test_user_data, db_session)
     )
     too_many = await client.get("/api/v1/preferences/interest-graph?limit=1000", headers=headers)
     assert too_many.status_code == 422
+
+
+@pytest.mark.asyncio
+async def test_digest_minutes_set_preserve_and_clear(client: AsyncClient, test_user_data: dict):
+    headers = await _auth_header(client, test_user_data)
+    url = "/api/v1/preferences"
+    for payload, expected in [
+        ({"digest_minutes": 10}, 10),
+        ({"timezone": "Asia/Kolkata"}, 10),
+        ({"digest_minutes": None}, None),
+    ]:
+        response = await client.put(url, json=payload, headers=headers)
+        assert response.status_code == 200
+        saved = (await client.get(url, headers=headers)).json()
+        assert saved["digest_minutes"] == expected
+        assert saved["digest_length_locked"] is False
+    invalid = await client.put(url, json={"digest_minutes": -1}, headers=headers)
+    assert invalid.status_code == 422

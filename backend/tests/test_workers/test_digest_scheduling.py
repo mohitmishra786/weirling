@@ -32,6 +32,7 @@ def _user(
     user.timezone = tz
     user.digest_time_morning = time(preferred_hour, 0)
     user.digest_frequency = frequency
+    user.digest_minutes = None
     user.send_time_locked = send_time_locked
     return user
 
@@ -102,6 +103,11 @@ def test_email_skipped_below_min_items(monkeypatch):
     assert _should_deliver_email(user, _digest(2)) is False  # nothing worth reading
     in_app_only = _user(frequency="in_app_only")
     assert _should_deliver_email(in_app_only, _digest(10)) is False
+    user.digest_minutes = 5
+    in_app_only.digest_minutes = 5
+    assert _should_deliver_email(user, _digest(1)) is True
+    assert _should_deliver_email(user, _digest(0)) is False
+    assert _should_deliver_email(in_app_only, _digest(1)) is False
 
 
 @pytest.mark.asyncio

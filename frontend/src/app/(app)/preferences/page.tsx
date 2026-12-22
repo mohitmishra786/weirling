@@ -210,6 +210,9 @@ export default function PreferencesPage() {
         serendipity_percentage: user.serendipity_percentage,
         timezone: user.timezone,
       };
+      if (initial && user.digest_minutes !== initial.digest_minutes) {
+        payload.digest_minutes = user.digest_minutes;
+      }
       if (initial && user.digest_max_items !== initial.digest_max_items) {
         payload.digest_max_items = user.digest_max_items;
       }
@@ -273,6 +276,23 @@ export default function PreferencesPage() {
                   <option value="twice_daily">Twice daily</option>
                   <option value="weekly">Weekly (we’ll keep it short)</option>
                   <option value="in_app_only">Email off (read in-app only)</option>
+                </select>
+              </Field>
+              <Field
+                label="Reading time per digest"
+                htmlFor="digest-minutes"
+                hint="Applies to your next digest. Articles that don’t fit stay in your feed. We count 5 minutes when the reading time is unknown."
+              >
+                <select
+                  id="digest-minutes"
+                  className="input"
+                  value={user.digest_minutes ?? ""}
+                  onChange={(e) => setUser({ ...user, digest_minutes: Number(e.target.value) || null })}
+                >
+                  <option value="">No time limit</option>
+                  {[5, 10, 20, 45].map((minutes) => (
+                    <option key={minutes} value={minutes}>{minutes} minutes</option>
+                  ))}
                 </select>
               </Field>
               <Field

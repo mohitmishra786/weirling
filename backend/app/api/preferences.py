@@ -49,6 +49,8 @@ async def update_preferences(
         current_user.send_time_locked = True
     if body.send_time_auto is not None:
         current_user.send_time_locked = not body.send_time_auto
+    if "digest_minutes" in body.model_fields_set:
+        current_user.digest_minutes = body.digest_minutes
     if body.digest_max_items is not None:
         current_user.digest_max_items = body.digest_max_items
         # An explicit length choice overrides the learner until the user turns
