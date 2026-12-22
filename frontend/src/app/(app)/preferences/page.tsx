@@ -198,6 +198,13 @@ export default function PreferencesPage() {
     api.preferences.interestGraph().then(setGraph).catch(() => {});
   }, []);
 
+  // The checkboxes save on their own: merge only their field, so unsaved
+  // digest choices stay in the form.
+  const applySaved = (fields: Partial<User>) => {
+    setUser((current) => current && { ...current, ...fields });
+    setInitial((current) => current && { ...current, ...fields });
+  };
+
   const save = async () => {
     if (!user) return;
     setSaving(true);
@@ -418,8 +425,7 @@ export default function PreferencesPage() {
                 onChange={async (e) => {
                   const updated = await api.preferences.update({ collaborative_opt_out: !e.target.checked }).catch(() => null);
                   if (updated) {
-                    setUser(updated);
-                    setInitial(updated);
+                    applySaved({ collaborative_opt_out: updated.collaborative_opt_out });
                   }
                 }}
               />
@@ -457,8 +463,7 @@ export default function PreferencesPage() {
                 onChange={async (e) => {
                   const updated = await api.preferences.update({ weekly_email: e.target.checked }).catch(() => null);
                   if (updated) {
-                    setUser(updated);
-                    setInitial(updated);
+                    applySaved({ weekly_email: updated.weekly_email });
                   }
                 }}
               />
