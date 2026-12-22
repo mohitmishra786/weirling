@@ -7,6 +7,8 @@ Everything here applies only with `DEPLOYMENT_MODE=hosted`. A self-hosted
 instance ignores it. Install and operations are the same as for self-hosting:
 see [Install & run](DEPLOYMENT.md).
 
+See the [weirling.com VPS migration plan](deploy/vps.md) for the hosted beta.
+
 ## A reader's journey
 
 ```mermaid
