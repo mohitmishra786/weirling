@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import uuid
 from datetime import datetime, time
+from typing import Literal
 
 from pydantic import BaseModel, EmailStr, Field
 
@@ -35,6 +36,7 @@ class UserRead(BaseModel):
     digest_time_morning: time
     send_time_locked: bool
     digest_max_items: int
+    digest_minutes: int | None = None
     digest_length_locked: bool
     serendipity_percentage: int
     preferred_languages: list[str]
@@ -53,6 +55,7 @@ class UserUpdate(BaseModel):
     display_name: str | None = None
     digest_frequency: str | None = None
     digest_time_morning: time | None = None
+    digest_minutes: Literal[5, 10, 20, 45] | None = None
     # False locks digest_time_morning to the explicit value above; True hands
     # the send time back to the learned-histogram job (UX-03).
     send_time_auto: bool | None = None

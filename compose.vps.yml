@@ -1,0 +1,46 @@
+# Overlay for docker-compose.yml, Compose >= 2.24.4. See docs/deploy/vps.md.
+x-app: &app
+  image: weirling-backend:${VPS_RELEASE:?Set VPS_RELEASE to the checkout SHA}
+  restart: unless-stopped
+  environment:
+    APP_ENV: production
+    DEPLOYMENT_MODE: hosted
+    REGISTRATION_MODE: invite
+    HOSTED_PAUSED_DELETE_DAYS: ${VPS_PAUSED_DELETE_DAYS:-0}
+    DATABASE_URL: postgresql+asyncpg://readprism:${VPS_DB_PASSWORD:?Use a random hex password}@db:5432/readprism
+    DATABASE_SYNC_URL: postgresql+psycopg2://readprism:${VPS_DB_PASSWORD}@db:5432/readprism
+    FRONTEND_URL: https://weirling.com
+    PUBLIC_API_URL: https://api.weirling.com
+    COOKIE_DOMAIN: .weirling.com
+    COOKIE_SECURE: "true"
+    BROWSERLESS_URL: ""
+
+services:
+  db:
+    restart: unless-stopped
+    environment:
+      POSTGRES_PASSWORD: ${VPS_DB_PASSWORD}
+  redis:
+    restart: unless-stopped
+  backend:
+    <<: *app
+    build:
+      context: ./backend
+      args:
+        TORCH_CPU: "1"
+    ports: !override ["127.0.0.1:8000:8000"]
+  worker-scrape: *app
+  worker-embed: *app
+  worker-digest: *app
+  beat: *app
+  frontend:
+    image: weirling-frontend:${VPS_RELEASE}
+    restart: unless-stopped
+    build:
+      context: ./frontend
+      args:
+        NEXT_PUBLIC_API_URL: https://api.weirling.com
+    environment:
+      NEXT_PUBLIC_API_URL: https://api.weirling.com
+      HOSTNAME: 0.0.0.0
+    ports: !override ["127.0.0.1:3001:3000"]

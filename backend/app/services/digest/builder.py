@@ -327,7 +327,7 @@ async def build_digest(user: User, session: AsyncSession) -> Digest:
         total_items=user.digest_max_items,
         serendipity_pct=user.serendipity_percentage,
     )
-    sections = builder.build(ranked)
+    sections = builder.build(ranked, minutes=user.digest_minutes)
 
     # Exploration slots (A6): sampled from digest positions 6-40 with softmax
     # propensity, behind RANKING_EXPLORATION_ENABLED. Applied after layout so

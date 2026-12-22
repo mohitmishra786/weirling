@@ -66,6 +66,9 @@ def _dedupe_window(frequency: str) -> timedelta:
 def _should_deliver_email(user, digest) -> bool:
     if user.digest_frequency == "in_app_only":
         return False
+    # A single article can fill an explicitly chosen reading budget.
+    if user.digest_minutes is not None:
+        return (digest.total_items or 0) > 0
     # "Nothing worth reading": a near-empty digest is not worth an email.
     # It stays available in-app (UX-03).
     return (digest.total_items or 0) >= get_settings().digest_min_items

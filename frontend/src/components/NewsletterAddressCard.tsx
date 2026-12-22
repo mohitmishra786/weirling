@@ -79,7 +79,7 @@ export function NewsletterAddressCard() {
         </ul>
       </details>
       {!info.email_verified && (
-        <p className="mt-2 text-amber-700 dark:text-amber-300">Confirm your email first: newsletters are held until you do.</p>
+        <p className="mt-2 text-amber-700 dark:text-amber-300">Confirm your email before forwarding newsletters. Messages sent before confirmation are discarded.</p>
       )}
       {info.inbound_configured ? (
         <div className="mt-3 flex items-center gap-2">

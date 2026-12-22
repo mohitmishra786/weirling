@@ -30,6 +30,8 @@ Self-hostable reader for RSS, newsletters and creators. Learns from scroll depth
   you scroll and how long you actually read. Eight signals, weighted for you,
   give each item a score; the biggest contributions become the reason shown
   next to it ([how ranking works](docs/signals.md)).
+- **Fits a reading budget.** In Preferences, choose 5, 10, 20 or 45 minutes
+  per digest. Skipped articles stay in the feed. The default has no time limit.
 - **Sends one digest** by email or in the app, at a time it learns from when
   you open it.
 - **Shows what it learned:** your interests are a topic graph you can browse,
@@ -87,7 +89,8 @@ run automatically ([upgrading](docs/UPGRADING.md)).
 |---|---|
 | [Install & run](docs/DEPLOYMENT.md) | Profiles, first-boot setup, AI summaries, email, monitoring, backups |
 | [Configuration](docs/CONFIGURATION.md) | Every setting you are likely to change |
-| [Deploy to Vercel + Railway](docs/deploy/railway-vercel.md) | The setup behind weirling.com |
+| [Hosted deployment plan](docs/deploy/vps.md) | Move weirling.com to one VPS with Cloudflare |
+| [Product roadmap](docs/ROADMAP.md) | Reading budgets, missed stories, beta validation and article decks |
 | [Architecture](docs/ARCHITECTURE.md) | Components, ingestion, how a digest is built |
 | [How ranking works](docs/signals.md) | The eight signals and how your weights change |
 | [Development](docs/DEVELOPMENT.md) | Running from source, code layout, scheduled tasks |

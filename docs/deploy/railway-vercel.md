@@ -1,6 +1,11 @@
-# Deploy the hosted service: Vercel + Railway
+# Previous deployment on Vercel and Railway
 
-The setup behind weirling.com: the web app on **Vercel**, the API, workers,
+For the planned move, use the [single VPS runbook](vps.md). Retain this
+page for migration reference. Verify live state before relying on these
+instructions. The newsletter webhook instructions below require an adapter
+for real Resend events.
+
+The previous design used the web app on **Vercel**, the API, workers,
 Postgres and Redis on **Railway**, the domain and mailbox at **Spaceship**
 (Spacemail). Every step is something you click or paste; nothing is built on
 your machine.

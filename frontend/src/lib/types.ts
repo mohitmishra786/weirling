@@ -7,6 +7,7 @@ export interface User {
   digest_time_morning: string;
   send_time_locked: boolean;
   digest_max_items: number;
+  digest_minutes?: number | null;
   digest_length_locked: boolean;
   serendipity_percentage: number;
   preferred_languages: string[];

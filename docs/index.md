@@ -62,4 +62,4 @@ pick.</p>
 | Upgrade to a new version | [Upgrading](UPGRADING.md) |
 | Check how fast it is | [Benchmarks](benchmarks.md) |
 | Know what data it keeps | [Privacy](PRIVACY.md) and [Security model](security.md) |
-| See what's planned | [Roadmap](milestones.md) |
+| See what's planned | [Roadmap](ROADMAP.md) |

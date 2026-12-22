@@ -35,10 +35,10 @@ The full, configurable table is `DEFAULT_PLAN_QUOTAS` in `backend/app/config.py`
 ### 1. Lazy summarization (on-demand, not upfront)
 
 Weirling does **not** run LLM summaries on every ingested feed item. Feed items
-receive fast extractive summaries at near-zero CPU cost during ingest. Full LLM
-summaries are triggered **lazily** only when a user opens an item or requests a
-summary. This caps token volume to what readers actually read rather than what
-feeds publish.
+receive fast extractive summaries at near-zero CPU cost during ingest. With a model configured, digest assembly can generate summaries
+for selected items before delivery, in addition to reader requests. The
+default DIGEST_LLM_SUMMARY_LIMIT is 20 per build. The [VPS plan](deploy/vps.md)
+starts with three. Count uncached calls, retries and story synthesis separately.
 
 ### 2. Cross-user summary caching
 
@@ -76,9 +76,9 @@ Per paying subscriber:
 
 Where:
 - **Variable cost per user:**
-  - LLM tokens for opened items not already cached: capped by daily quotas (200/day on Reader, 1,000/day on Pro). For typical daily reading (5 to 15 articles read/day), this represents pennies per user per month.
+  - LLM tokens for uncached digest selections and opened items: capped by daily quotas (200/day on Reader, 1,000/day on Pro). For typical daily reading (5 to 15 articles read/day), this represents pennies per user per month.
   - Email step cost allocation.
-- **Allocated fixed cost:** server hosting (e.g. Hetzner cloud node), domain, and
+- **Allocated fixed cost:** VPS (₹953/month before GST), domain, and
   off-box backup storage amortized across active users.
 - **Safety valve:** accounts with no plan after the trial are paused (no fetching,
   digests or AI summaries) and deleted after 30 days, so non-paying accounts cost

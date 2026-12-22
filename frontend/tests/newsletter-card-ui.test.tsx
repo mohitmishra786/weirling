@@ -19,10 +19,10 @@ describe("NewsletterAddressCard (#151)", () => {
     expect(screen.queryByRole("button", { name: "Send a test" })).not.toBeInTheDocument();
   });
 
-  it("warns unverified users that newsletters are held", async () => {
+  it("warns unverified users that messages are discarded", async () => {
     api.newsletter.address.mockResolvedValue({ address: "u.abc@in.example.com", inbound_configured: true, email_verified: false });
     render(<NewsletterAddressCard />);
-    expect(await screen.findByText(/Confirm your email first/)).toBeInTheDocument();
+    expect(await screen.findByText(/Messages sent before confirmation are discarded/)).toBeInTheDocument();
   });
 
   it("reports when the test email arrives", async () => {

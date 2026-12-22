@@ -57,7 +57,7 @@ def _top_signals(breakdown: dict, n: int = 2) -> list[str]:
     per-user learned weights.
     """
     entries = [
-        (k, v) for k, v in breakdown.items() if not k.startswith("_") and isinstance(v, int | float)
+        (k, v) for k, v in breakdown.items() if k in SIGNAL_LABELS and isinstance(v, int | float)
     ]
     total = sum(v for _, v in entries)
     sorted_signals = sorted(entries, key=lambda x: x[1], reverse=True)

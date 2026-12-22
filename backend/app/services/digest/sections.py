@@ -58,7 +58,13 @@ class SectionBuilder:
     def build(
         self,
         ranked_items: list[tuple[ContentItem, float, dict]],
+        *,
+        minutes: int | None = None,
     ) -> dict[str, DigestSection]:
+        if minutes is not None:
+            # Skip long reads before allocating limited lead/creator slots.
+            ranked_items = [row for row in ranked_items if _minutes(row[0]) <= minutes]
+
         # Insertion order is the display order (the builder assigns positions
         # by iterating this dict): lead, creators, deep reads, more, discovery.
         sections: dict[str, DigestSection] = {
@@ -165,4 +171,23 @@ class SectionBuilder:
                 used_ids.add(item.id)
                 _update_topics(item)
 
+        if minutes is not None:
+            # Spend in display order, even though discovery is allocated first.
+            # Keep looking after a long article in case a shorter one fits.
+            remaining = minutes
+            for section in sections.values():
+                kept = []
+                for row in section.items:
+                    cost = _minutes(row[0])
+                    if cost <= remaining:
+                        # A later model summary may revise the article estimate.
+                        item, score, details = row
+                        kept.append((item, score, {**details, "edition_minutes": cost}))
+                        remaining -= cost
+                section.items = kept
         return sections
+
+
+def _minutes(item: ContentItem) -> int:
+    estimate = item.reading_time_minutes
+    return estimate if estimate and estimate > 0 else 5
