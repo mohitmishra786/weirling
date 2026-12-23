@@ -11,6 +11,7 @@ from app.models.content import ContentItem
 from app.models.feed import Feed
 from app.models.source import Source
 from app.models.user import User
+from app.services.digest import builder
 from app.services.digest.builder import _candidates
 
 
@@ -46,7 +47,7 @@ async def _world(db_session, feeds: int, per_feed: int):
 async def test_every_feeds_newest_items_compete_not_an_arbitrary_subset(db_session, monkeypatch):
     from app.config import get_settings
 
-    monkeypatch.setattr(get_settings(), "digest_per_source_cap", 2)
+    monkeypatch.setattr(builder, "CANDIDATES_PER_FEED", 2)
     monkeypatch.setattr(get_settings(), "digest_candidate_limit", 20)
     user, feeds = await _world(db_session, feeds=10, per_feed=8)  # 80 items, limit 20
 
@@ -71,7 +72,7 @@ async def test_every_feeds_newest_items_compete_not_an_arbitrary_subset(db_sessi
 async def test_unrankable_items_do_not_use_up_the_window(db_session, monkeypatch):
     from app.config import get_settings
 
-    monkeypatch.setattr(get_settings(), "digest_per_source_cap", 3)
+    monkeypatch.setattr(builder, "CANDIDATES_PER_FEED", 3)
     user, feeds = await _world(db_session, feeds=1, per_feed=6)
     newest = sorted(
         (

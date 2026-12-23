@@ -3,6 +3,7 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass
 from datetime import UTC, datetime
+from urllib.parse import urljoin
 
 import feedparser
 
@@ -227,11 +228,14 @@ def _transcript_url(entry, feed=None) -> str | None:
 def _items_from_feed(feed, source_url: str, raw_xml: str | None = None) -> list[RawContentItem]:
     from_xml = _transcript_urls_from_xml(raw_xml) if raw_xml else []
     items: list[RawContentItem] = []
+    base = urljoin(source_url, getattr(feed.feed, "link", None) or "")
     for index, entry in enumerate(feed.entries):
         link = getattr(entry, "link", None)
         title = getattr(entry, "title", "Untitled")
         if not link:
             continue
+        # Some generators write links relative to the site ("/post/").
+        link = urljoin(base, link)
         text = _extract_text(entry)
         # Hacker News / Lobsters entries hold only link metadata, not the
         # article: keep a clean pointer to the discussion instead of markup.

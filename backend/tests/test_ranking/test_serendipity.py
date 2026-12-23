@@ -7,7 +7,9 @@ from datetime import UTC, datetime, timedelta
 import pytest
 
 from app.models.content import ContentItem
+from app.models.feed import Feed
 from app.models.interest_graph import InterestNode
+from app.models.source import Source
 from app.models.user import User
 from app.services.digest.builder import _select_serendipity_candidates
 
@@ -69,3 +71,52 @@ async def test_serendipity_falls_back_to_recent_without_interest_vector(db_sessi
         user, [], now - timedelta(hours=24), 5, db_session
     )
     assert any(c.title == "recent" for c in picked)
+
+
+@pytest.mark.asyncio
+async def test_discovery_is_near_one_interest_not_between_them(db_session):
+    user = User(email="two@example.com", hashed_password="x")
+    db_session.add(user)
+    await db_session.flush()
+    for axis, label in enumerate(("compilers", "robotics")):
+        vec = [0.0] * 384
+        vec[axis] = 1.0
+        db_session.add(
+            InterestNode(user_id=user.id, topic_label=label, weight=0.6, topic_embedding=vec)
+        )
+    now = datetime.now(UTC)
+    near_one = _vec(0.6, 0.0, 0.8)
+    between = _vec(0.4, 0.4, 0.0, 0.825)
+    db_session.add_all(
+        [
+            ContentItem(url="https://x/one", title="one", embedding=near_one, fetched_at=now),
+            ContentItem(url="https://x/mid", title="mid", embedding=between, fetched_at=now),
+        ]
+    )
+    await db_session.commit()
+    picked = await _select_serendipity_candidates(
+        user, [], now - timedelta(hours=24), 1, db_session
+    )
+    assert [c.title for c in picked] == ["one"]
+
+
+@pytest.mark.asyncio
+async def test_discovery_skips_feeds_nobody_follows(db_session):
+    reader = User(email="a@example.com", hashed_password="x")
+    other = User(email="b@example.com", hashed_password="x")
+    db_session.add_all([reader, other])
+    await db_session.flush()
+    now = datetime.now(UTC)
+    for name in ("followed", "dropped"):
+        url = f"https://{name}.example/feed"
+        feed = Feed(key=url, url=url, feed_url=url)
+        db_session.add(feed)
+        await db_session.flush()
+        if name == "followed":
+            db_session.add(Source(user_id=other.id, url=url, feed_url=url, feed_id=feed.id))
+        db_session.add(ContentItem(feed_id=feed.id, url=f"{url}/1", title=name, fetched_at=now))
+    await db_session.commit()
+    picked = await _select_serendipity_candidates(
+        reader, [], now - timedelta(hours=24), 5, db_session
+    )
+    assert [c.title for c in picked] == ["followed"]

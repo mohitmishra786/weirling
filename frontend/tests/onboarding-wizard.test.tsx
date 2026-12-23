@@ -7,7 +7,7 @@ const replace = vi.fn();
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), replace }) }));
 const api = vi.hoisted(() => ({
   onboarding: {
-    expandInterests: vi.fn(() => Promise.resolve({ topics: ["Rust", "PostgreSQL"] })),
+    expandInterests: vi.fn(() => Promise.resolve({ topics: ["Rust", "PostgreSQL"], suggestions: ["Compilers"] })),
     complete: vi.fn(() => Promise.resolve({ status: "ok" })),
     startFirstDigest: vi.fn(() => Promise.resolve({})),
     calibration: vi.fn(() => Promise.resolve([])),
@@ -47,6 +47,28 @@ describe("OnboardingWizard", () => {
     expect(await screen.findByText("Rust")).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Remove topic Rust" }));
     expect(screen.queryByText("Rust")).not.toBeInTheDocument();
+  });
+
+  it("adds several topics at once from commas, a paste, or a suggestion", async () => {
+    render(<OnboardingWizard />);
+    await userEvent.type(screen.getByRole("textbox"), "rust");
+    await next();
+    const input = await screen.findByLabelText("Add topics");
+    await userEvent.type(input, "Robotics, rust, JE");
+    expect(screen.getByRole("button", { name: "Remove topic Robotics" })).toBeInTheDocument();
+    expect(input).toHaveValue("JE");
+    await userEvent.type(input, "PA{Enter}");
+    await userEvent.click(input);
+    await userEvent.paste("Linkers, ELF; GPUs\n- Consensus algorithms");
+    for (const topic of ["JEPA", "Linkers", "ELF", "GPUs", "Consensus algorithms"]) {
+      expect(screen.getByRole("button", { name: `Remove topic ${topic}` })).toBeInTheDocument();
+    }
+    expect(screen.getAllByRole("button", { name: /^Remove topic rust$/i })).toHaveLength(1);
+
+    expect(screen.queryByRole("button", { name: "Remove topic Compilers" })).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Add topic Compilers" }));
+    expect(screen.getByRole("button", { name: "Remove topic Compilers" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Add topic Compilers" })).not.toBeInTheDocument();
   });
 
   it("asks for interests before continuing", async () => {

@@ -57,6 +57,17 @@ describe("Interest map (#179)", () => {
     expect(within(await screen.findByRole("list")).getAllByRole("button")).toHaveLength(3);
   });
 
+  it("adds a pasted list as separate topics, skipping known ones", async () => {
+    render(<InterestMap />);
+    await userEvent.click(await screen.findByLabelText("Add topics"));
+    await userEvent.paste("Linkers, Rust\nJEPA");
+    expect(await screen.findByRole("status")).toHaveTextContent("Added “Linkers”, “JEPA”.");
+    expect(api.feedback.adjustInterests.mock.calls).toEqual([
+      ["Linkers", "boost"],
+      ["JEPA", "boost"],
+    ]);
+  });
+
   it("offers boost, mute, remove, rename and merge for a topic", async () => {
     render(<InterestMap />);
     let panel = await select("rust");

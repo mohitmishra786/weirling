@@ -256,16 +256,22 @@ def score_candidates(
     sugg_success = sum(1 for r in suggested if _is_success(r))
 
     # One row per interest topic (every cluster member), each weighted by the
-    # square root of its cluster's share of the strongest cluster: a minor
-    # interest still counts, just less. Comparing with only the top three
+    # square root of its cluster's average importance relative to the strongest:
+    # a minor interest still counts, just less. The average, not the sum: five
+    # related topics must not make an equally important lone topic count half. Comparing with only the top three
     # medoids made every item score alike when a reader had many equal
     # interests (a Rust post never met the "Rust" interest).
     interest_rows: list[np.ndarray] = []
     interest_row_w: list[float] = []
     interest_row_label: list[str] = []
-    top_imp = max((it.importance for it in state.interests), default=0.0)
-    for it in state.interests:
-        weight = math.sqrt(max(it.importance, 0.0) / top_imp) if top_imp > 0 else 1.0
+    averages = [
+        max(it.importance, 0.0)
+        / (len(it.members) if it.members is not None and len(it.members) else 1)
+        for it in state.interests
+    ]
+    top_avg = max(averages, default=0.0)
+    for it, average in zip(state.interests, averages, strict=True):
+        weight = math.sqrt(average / top_avg) if top_avg > 0 else 1.0
         rows = it.members if it.members is not None and len(it.members) else it.vector[None, :]
         names = it.member_labels if len(it.member_labels) == len(rows) else [it.label] * len(rows)
         for row, name in zip(rows, names, strict=True):
@@ -290,6 +296,7 @@ def score_candidates(
         clusters = getattr(item, "topic_clusters", None) or []
         topic: str | None = clusters[0] if clusters else None
         why_topics: str | None = None
+        interest: str | None = None
 
         item_id = getattr(item, "id", None)
         keep = (
@@ -311,6 +318,7 @@ def score_candidates(
             best = int(np.argmax(weighted))
             score = float(weighted[best])
             label = interest_row_label[best]
+            interest = label or None
             if bridge_matrix is not None and bridge_matrix.shape[1] == v.shape[0]:
                 bcos = np.clip(bridge_matrix @ v, 0.0, 1.0)
                 bbest = int(np.argmax(bcos))
@@ -452,6 +460,7 @@ def score_candidates(
                 why_topics=why_topics,
                 topic=topic,
                 vector=v,
+                interest=interest,
             )
         )
     return results

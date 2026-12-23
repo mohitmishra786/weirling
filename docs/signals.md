@@ -39,6 +39,27 @@ flowchart TB
 - **The explanation** names the largest contributions, in plain words. It
   never claims a reason the numbers don't show.
 
+## From scores to a digest
+
+Scores order the items; these steps decide which ones are placed.
+
+- **What competes:** new items from your feeds, and unread ones from the last
+  two weeks that no digest has shown. Older articles and sales notices don't.
+- **Your pool sets the scale.** Similarity to a short topic name has no fixed
+  meaning, so there is no fixed cutoff. An item's `semantic` value is averaged
+  with how well its feed usually matches you, then stretched over the items
+  that compete. In a pool of 30 or more, the weaker of the two groups it splits
+  into is left out.
+- **Every interest gets a share.** One interest can't take more than its even
+  share of the digest plus one item, and one feed is limited by
+  `DIGEST_PER_SOURCE_CAP`.
+- **Discovery** looks near each interest separately, in feeds other readers
+  follow and in the discovery pool.
+
+Topics you type are kept as you wrote them. Related ones are only offered. An
+article teaches Weirling a new topic only when a model summarised it or its
+title names a known topic.
+
 ## How your weights change
 
 Weights start from sensible defaults and are trained on pairs from the

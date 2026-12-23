@@ -79,13 +79,25 @@ class SectionBuilder:
         topic_counts: dict[str, int] = {}
         max_per_topic = max(1, math.floor(self.total_items * self.max_topic_pct))
 
+        # A share of the digest for every interest that has something to show, so
+        # one busy topic (or its feeds) can't crowd out the others.
+        interests = {b["_interest"] for _, _, b in ranked_items if b.get("_interest")}
+        max_per_interest = math.ceil(self.total_items / max(1, len(interests))) + 1
+        interest_of = {item.id: b.get("_interest") for item, _, b in ranked_items}
+        interest_counts: dict[str | None, int] = {}
+
         def _check_saturation(content: ContentItem) -> bool:
+            interest = interest_of.get(content.id)
+            if interest and interest_counts.get(interest, 0) >= max_per_interest:
+                return False
             for topic in content.topic_clusters or []:
                 if topic_counts.get(topic, 0) >= max_per_topic:
                     return False
             return True
 
         def _update_topics(content: ContentItem) -> None:
+            interest = interest_of.get(content.id)
+            interest_counts[interest] = interest_counts.get(interest, 0) + 1
             for topic in content.topic_clusters or []:
                 topic_counts[topic] = topic_counts.get(topic, 0) + 1
 

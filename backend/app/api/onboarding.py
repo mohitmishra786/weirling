@@ -27,20 +27,23 @@ async def expand_interests(
     body: ExpandInterestsRequest,
     current_user: User = Depends(get_current_user),
 ) -> dict:
-    """CS-01 step 1: expand free-text interests into subtopics the user
-    confirms/edits before onboarding continues. Without an LLM the keyword
-    fallback still returns topics — the flow never blocks."""
+    """CS-01 step 1: the topics in the reader's text, and related `suggestions`
+    they can add. Only their own words are preselected; the flow works the same
+    without an LLM."""
     from app.services.cold_start.onboarding import _fallback_topic_extract
+    from app.services.cold_start.taxonomy import suggested_topics
     from app.services.summarization.groq_client import LLMSummarizer
 
-    topics: list[str] = []
+    ideas: list[str] = []
     try:
-        topics = await LLMSummarizer().expand_interests(body.interest_text)
+        ideas = await LLMSummarizer().expand_interests(body.interest_text)
     except Exception as e:
         logger.info(f"Interest expansion fell back to keywords: {e}")
-    if not topics:
-        topics = _fallback_topic_extract(body.interest_text)
-    return {"topics": topics}
+    topics = _fallback_topic_extract(body.interest_text)
+    return {
+        "topics": topics,
+        "suggestions": suggested_topics(body.interest_text, topics, ideas),
+    }
 
 
 class CalibrationRating(BaseModel):
@@ -114,8 +117,9 @@ async def rate_calibration_item(
     """Rate a calibration item; matching clusters update immediately (CS-03)."""
     from sqlalchemy import select
 
-    from app.models.content import ContentItem
+    from app.models.content import ContentItem, UserContentInteraction
     from app.models.interest_graph import InterestNode
+    from app.services.cold_start.taxonomy import interest_topics
 
     if body.rating not in (1, -1):
         raise HTTPException(
@@ -141,7 +145,7 @@ async def rate_calibration_item(
     delta = 0.25 if body.rating == 1 else -0.25
     updated = 0
     created = 0
-    for label in item.topic_clusters or []:
+    for label in interest_topics(item):
         node_result = await session.execute(
             select(InterestNode).where(
                 InterestNode.user_id == current_user.id,
@@ -167,6 +171,23 @@ async def rate_calibration_item(
             continue
         node.weight = max(0.0, min(1.0, node.weight + delta))
         updated += 1
+
+    # Keep the rating itself: the ranker compares new articles with the ones a
+    # reader liked or disliked, whatever their topics are called.
+    interaction = (
+        await session.execute(
+            select(UserContentInteraction).where(
+                UserContentInteraction.user_id == current_user.id,
+                UserContentInteraction.content_item_id == item.id,
+            )
+        )
+    ).scalar_one_or_none()
+    if interaction is None:
+        interaction = UserContentInteraction(user_id=current_user.id, content_item_id=item.id)
+        session.add(interaction)
+    interaction.explicit_rating = body.rating
+    # The topics above already carry this rating; a later read adds only the change.
+    interaction.graph_signal_applied = 1.0 if body.rating == 1 else -0.8
 
     await session.flush()
     return {"status": "ok", "clusters_updated": updated, "clusters_created": created}

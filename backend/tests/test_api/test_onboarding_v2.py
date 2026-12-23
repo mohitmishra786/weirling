@@ -27,7 +27,9 @@ async def test_expand_interests_uses_the_llm(client: AsyncClient, test_user_data
             headers=headers,
         )
     assert result.status_code == 200
-    assert result.json()["topics"] == ["vector databases", "raft consensus", "ebpf"]
+    # The reader's own words are the topics; the model's ideas are only offered.
+    assert result.json()["topics"] == ["Databases", "Systems programming"]
+    assert result.json()["suggestions"][:3] == ["vector databases", "raft consensus", "ebpf"]
 
 
 @pytest.mark.asyncio

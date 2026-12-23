@@ -47,6 +47,9 @@ from weirling_rank import score_candidates as rank_engine_score
 
 HISTORY_LIMIT = 500
 BRIDGE_EDGE_WEIGHT = 0.5
+# Removing an interest keeps its node at 0.01 so reading alone can't bring it
+# straight back; it must not match articles meanwhile.
+REMOVED_WEIGHT = 0.02
 
 __all__ = [
     "BRIDGE_EDGE_WEIGHT",
@@ -217,7 +220,7 @@ async def load_state(user: User, session: AsyncSession) -> UserRankingState:
         if not same_model(getattr(node, "embedding_model", None), None, active):
             continue
         v = _vec(node.topic_embedding)
-        if v is not None and (node.weight or 0) > 0:
+        if v is not None and (node.weight or 0) > REMOVED_WEIGHT:
             interest_candidates.append((v, float(node.weight), node.topic_label))
             node_vec[node.id] = (v, node.topic_label)
     for row in history:

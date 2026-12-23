@@ -71,6 +71,10 @@ async def dispatch_source(source: Source, session: AsyncSession) -> list[RawCont
 
         raw_items = newest_n(raw_items, get_settings().source_backfill_limit)
         source.initial_backfill_done = True
+    elif raw_items:
+        from app.services.ingestion.backfill import drop_archive
+
+        raw_items = drop_archive(raw_items)
 
     # Deduplicate against existing URLs
     if not raw_items:

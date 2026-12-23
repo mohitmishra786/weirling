@@ -8,8 +8,10 @@ import { detectedTimezone, digestPreferencesPayload } from "./digestPrefs";
 import { useInstallPrompt } from "../../lib/useInstallPrompt";
 import { StarterPackPicker, subscribePacks } from "../sources/StarterPackPicker";
 import { ImportPanel } from "./ImportPanel";
+import { TopicInput } from "../TopicInput";
 import { NewsletterAddressCard } from "../NewsletterAddressCard";
 import { api } from "../../lib/api";
+import { mergeTopics } from "../../lib/topics";
 
 // Steps are addressed by name so new steps don't shift every index.
 const STEPS = [
@@ -35,7 +37,7 @@ export function OnboardingWizard({ onDone }: { onDone?: () => void } = {}) {
   const [importedCount, setImportedCount] = useState(0);
   const [interestText, setInterestText] = useState("");
   const [topics, setTopics] = useState<string[]>([]);
-  const [topicInput, setTopicInput] = useState("");
+  const [suggestions, setSuggestions] = useState<string[]>([]);
   const [expanding, setExpanding] = useState(false);
   const [sourceUrl, setSourceUrl] = useState("");
   const [sources, setSources] = useState<string[]>([]);
@@ -84,24 +86,27 @@ export function OnboardingWizard({ onDone }: { onDone?: () => void } = {}) {
     setError("");
     setExpanding(true);
     try {
-      const { topics: found } = await api.onboarding.expandInterests(interestText.trim());
+      const { topics: found, suggestions: related } = await api.onboarding.expandInterests(
+        interestText.trim(),
+      );
       setTopics(found);
+      setSuggestions(related ?? []);
       setStep(1);
     } catch {
       // Expansion is optional polish: continue with no confirmed topics and
       // let the backend extract from the raw text.
       setTopics([]);
+      setSuggestions([]);
       setStep(1);
     } finally {
       setExpanding(false);
     }
   };
 
-  const addTopic = () => {
-    const t = topicInput.trim();
-    if (t && !topics.includes(t)) setTopics((prev) => [...prev, t]);
-    setTopicInput("");
-  };
+  const addTopics = (added: string[]) => setTopics((prev) => mergeTopics(prev, added));
+  const offered = suggestions.filter(
+    (s) => !topics.some((t) => t.toLowerCase() === s.toLowerCase()),
+  );
 
   const addSource = () => {
     if (sourceUrl.trim()) {
@@ -185,8 +190,8 @@ export function OnboardingWizard({ onDone }: { onDone?: () => void } = {}) {
       {current === "Confirm Topics" && (
         <div>
           <p className="mb-4 text-[var(--text-tertiary)]">
-            We expanded your interests into these topics. They seed your first
-            digest: remove any that are wrong and add what&apos;s missing.
+            These are the topics in what you wrote. They decide what goes in your
+            first digest. Add any that are missing.
           </p>
           <div className="mb-4 flex flex-wrap gap-2">
             {topics.map((t) => (
@@ -211,20 +216,25 @@ export function OnboardingWizard({ onDone }: { onDone?: () => void } = {}) {
               </p>
             )}
           </div>
-          <div className="flex gap-2">
-            <input
-              type="text"
-              className="input flex-1"
-              value={topicInput}
-              onChange={(e) => setTopicInput(e.target.value)}
-              onKeyDown={(e) => e.key === "Enter" && addTopic()}
-              placeholder="Add a topic…"
-              aria-label="Add a topic"
-            />
-            <button type="button" className="btn-primary" onClick={addTopic}>
-              Add
-            </button>
-          </div>
+          <TopicInput onAdd={addTopics} />
+          {offered.length > 0 && (
+            <div className="mt-6">
+              <p className="mb-2 text-sm text-[var(--text-tertiary)]">Related, if you want them:</p>
+              <div className="flex flex-wrap gap-2">
+                {offered.map((s) => (
+                  <button
+                    key={s}
+                    type="button"
+                    className="chip border border-[var(--border-strong)] text-sm text-[var(--text-secondary)] hover:text-[var(--text)]"
+                    onClick={() => addTopics([s])}
+                    aria-label={`Add topic ${s}`}
+                  >
+                    + {s}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
         </div>
       )}
 
