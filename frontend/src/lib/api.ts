@@ -14,6 +14,7 @@ import type {
   StarterPack,
   ContentItem,
   ContentItemFull,
+  ContentKind,
   Creator,
   FollowedCreator,
   Digest,
@@ -459,8 +460,10 @@ export const api = {
   },
 
   content: {
-    feed: (page?: number, limit?: number) =>
-      request<FeedItem[]>(`/content/feed?page=${page || 1}&limit=${limit || 20}`),
+    feed: (page?: number, limit?: number, kind?: ContentKind) =>
+      request<FeedItem[]>(
+        `/content/feed?page=${page || 1}&limit=${limit || 20}${kind ? `&kind=${kind}` : ''}`,
+      ),
     history: (page?: number, limit?: number) =>
       request<FeedItem[]>(`/content/history?page=${page || 1}&limit=${limit || 20}`),
     get: (id: string) => request<ContentItemFull>(`/content/${id}`),
@@ -523,6 +526,8 @@ export const api = {
         llm_configured: boolean;
         model_primary: string;
         model_fast: string;
+        claude_model?: string | null;
+        openai_model?: string | null;
         xai_model?: string | null;
         openai_fallback_enabled: boolean;
         embedding_model?: string;

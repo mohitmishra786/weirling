@@ -1,0 +1,11 @@
+[Unit]
+Description=Check that Weirling answers from outside
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=@USER@
+EnvironmentFile=/etc/weirling/offsite.env
+ExecStart=@DIR@/scripts/site_check.sh
+TimeoutStartSec=3min

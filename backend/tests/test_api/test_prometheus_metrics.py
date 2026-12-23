@@ -100,3 +100,39 @@ async def test_llm_calls_tokens_and_cost(db_session, monkeypatch):
     assert 'readprism_llm_calls_24h{outcome="ok"} 1.0' in body
     assert "readprism_llm_tokens_24h 1500.0" in body
     assert "readprism_llm_cost_usd_24h 0.003" in body
+
+
+@pytest.mark.asyncio
+async def test_browser_page_speed_is_counted_without_identity(client, token):
+    import json
+
+    origin = {"Origin": get_settings().frontend_url.rstrip("/"), "Content-Type": "text/plain"}
+    report = {
+        "route": "/digest",
+        "device": "phone",
+        "measurements": [
+            {"metric": "LCP", "value": 1800},
+            {"metric": "CLS", "value": 0.02},
+            {"metric": "nope", "value": 1},
+        ],
+    }
+    url = "/api/v1/metrics/page-speed"
+
+    async def count(series: str) -> float:
+        body = (await client.get("/metrics", headers={"X-Metrics-Token": token})).text
+        return float(next(x for x in body.splitlines() if x.startswith(series)).split()[-1])
+
+    lcp = 'readprism_page_seconds_count{device="phone",metric="LCP",route="/digest"}'
+    cls = 'readprism_page_layout_shift_count{device="phone",route="/digest"}'
+    other = 'readprism_page_seconds_count{device="phone",metric="LCP",route="other"}'
+    before = await count(lcp), await count(cls), await count(other)
+    assert (await client.post(url, content=json.dumps(report), headers=origin)).status_code == 204
+    # An unlisted page is folded into "other", so series can't multiply.
+    report["route"] = "/read/some-article-id"
+    assert (await client.post(url, content=json.dumps(report), headers=origin)).status_code == 204
+    after = await count(lcp), await count(cls), await count(other)
+    assert [b - a for a, b in zip(before, after, strict=True)] == [1, 1, 1]
+
+    assert (await client.post(url, content=json.dumps(report))).status_code == 403
+    assert (await client.post(url, content="{}", headers=origin)).status_code == 400
+    assert (await client.post(url, content="x" * 3000, headers=origin)).status_code == 400

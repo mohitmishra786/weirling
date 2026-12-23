@@ -180,11 +180,15 @@ class Settings(BaseSettings):
     anthropic_max_retries: int = 2
     anthropic_tpm_limit: int = 200000
     anthropic_rpm_limit: int = 50
-    # Optional second provider. Used only when all three are set.
+    # OpenAI. Used only when the flag, key and model are all set.
     openai_fallback_enabled: bool = False
     openai_api_key: str = ""
     openai_base_url: str = "https://api.openai.com/v1"
     openai_model: str = ""
+    # The order providers are asked in; the next one answers when one can't.
+    # "llm" is the LLM_* endpoint (Groq by default). Only configured providers
+    # are called, and one left out of the list is asked last.
+    llm_order: str = "claude,xai,llm,openai"
     # xAI Grok, via the OpenAI-compatible chat completions API. This is not
     # Groq (api.groq.com). Tried after Claude and before LLM_* when the key
     # is set. Base URL, auth header and default model id are from docs.x.ai
@@ -555,11 +559,27 @@ class Settings(BaseSettings):
     @property
     def llm_model_label(self) -> str:
         """The model most calls go to, for health and status pages."""
-        if self.anthropic_api_key:
-            return self.anthropic_model
-        if self.xai_api_key:
-            return self.xai_model
-        return self.llm_model_primary
+        models = {
+            "claude": self.anthropic_model if self.anthropic_api_key else "",
+            "xai": self.xai_model if self.xai_api_key else "",
+            "llm": self.llm_model_primary if self.llm_api_key else "",
+            "openai": self.openai_model if self.openai_configured else "",
+        }
+        return next(
+            (models[name] for name in self.llm_providers if models[name]), self.llm_model_primary
+        )
+
+    @property
+    def openai_configured(self) -> bool:
+        return bool(self.openai_fallback_enabled and self.openai_api_key and self.openai_model)
+
+    @property
+    def llm_providers(self) -> list[str]:
+        """Every provider name, in the order LLM_ORDER asks for."""
+        known = ["claude", "xai", "llm", "openai"]
+        asked = [name.strip().lower() for name in self.llm_order.split(",")]
+        first = [name for name in dict.fromkeys(asked) if name in known]
+        return first + [name for name in known if name not in first]
 
     def model_for(self, task: str) -> str:
         """The model id for an LLM task: summary, topics, synthesis or interests (#225)."""
@@ -592,8 +612,8 @@ class Settings(BaseSettings):
         When False, summaries are extractive and onboarding falls back to
         keyword topic extraction. The health endpoint reports this explicitly.
         """
-        return bool(self.llm_api_key or self.anthropic_api_key or self.xai_api_key) or (
-            self.openai_fallback_enabled and bool(self.openai_api_key) and bool(self.openai_model)
+        return bool(
+            self.llm_api_key or self.anthropic_api_key or self.xai_api_key or self.openai_configured
         )
 
 

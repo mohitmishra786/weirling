@@ -10,7 +10,14 @@ export interface Subprocessor {
 // Tests in frontend/tests/subprocessors-page.test.tsx verify synchronization.
 export const SUBPROCESSORS: Subprocessor[] = [
   {
-    service: "Groq (Llama 3.3 70B / 3.1 8B)",
+    service: "Anthropic Claude (optional)",
+    usedFor: "Summarization, topic extraction when ANTHROPIC_API_KEY is set",
+    dataSent: "Article title + text",
+    location: "United States",
+    termsNotes: "Commercial API terms. Off until the key is set.",
+  },
+  {
+    service: "Groq (GPT-OSS 120B / 20B)",
     usedFor: "Summarization, topic extraction",
     dataSent: "Article title + text",
     location: "United States",
@@ -26,7 +33,7 @@ export const SUBPROCESSORS: Subprocessor[] = [
       "Not Groq. OpenAI-compatible API at https://api.x.ai/v1. Off until the key is set.",
   },
   {
-    service: "OpenAI (optional fallback)",
+    service: "OpenAI (optional)",
     usedFor: "Summarization when OPENAI_FALLBACK_ENABLED=true",
     dataSent: "Article title + text",
     location: "United States",
@@ -41,18 +48,19 @@ export const SUBPROCESSORS: Subprocessor[] = [
       "Transactional/user-requested email only: no cold or bulk marketing. Include a working unsubscribe (implemented) and, for bulk sending, a physical address and SPF/DKIM/DMARC on a sending subdomain.",
   },
   {
-    service: "Railway",
-    usedFor: "Hosting the API, workers, database and cache (hosted)",
+    service: "OVHcloud",
+    usedFor: "Hosting the web app, API, workers, database and cache (hosted)",
     dataSent: "All account and reading data stored by the service",
-    location: "United States",
+    location: "Mumbai, India",
     termsNotes: "Infrastructure provider: processes data only to run the service.",
   },
   {
-    service: "Vercel",
-    usedFor: "Serving the web app (hosted)",
-    dataSent: "Request metadata (IP address, pages requested)",
-    location: "United States",
-    termsNotes: "No Vercel Analytics or Speed Insights: no third-party analytics run in the browser.",
+    service: "Cloudflare",
+    usedFor: "DNS, network and off-site backups (hosted)",
+    dataSent: "Traffic in transit, request metadata (IP address, pages requested), encrypted backups",
+    location: "Global network",
+    termsNotes:
+      "No Cloudflare Web Analytics: no third-party analytics run in the browser. Backups are encrypted before upload.",
   },
   {
     service: "Lemon Squeezy / Paddle",

@@ -13,6 +13,7 @@ from app.models.content import ContentItem
 from app.models.digest import Digest, DigestItem
 from app.models.source import Source
 from app.models.user import User
+from app.services.content_kind import kind_of
 from app.utils.email import send_email
 from app.utils.logging import get_logger
 from app.utils.signed_links import action_url
@@ -21,6 +22,10 @@ from app.utils.unsubscribe import unsubscribe_url
 logger = get_logger(__name__)
 
 TEMPLATES_DIR = Path(__file__).parent.parent.parent.parent / "templates"
+
+# Papers take long to read, so an email carries only the best few. The digest
+# in the app keeps them all.
+EMAIL_MAX_PAPERS = 2
 
 _jinja_env: Environment | None = None
 
@@ -72,6 +77,22 @@ def _top_signals(breakdown: dict, n: int = 2) -> list[str]:
     return out
 
 
+def _limit_papers(items: list[DigestItem], content_map: dict) -> tuple[list[DigestItem], int]:
+    """(items for the email, how many papers were left out).
+
+    A digest made only of papers is sent whole: that reader follows nothing else.
+    """
+    papers = [
+        item
+        for item in items
+        if (content := content_map.get(item.content_item_id)) and kind_of(content.url) == "paper"
+    ]
+    if len(papers) == len(items):
+        return items, 0
+    extra = {item.id for item in papers[EMAIL_MAX_PAPERS:]}
+    return [item for item in items if item.id not in extra], len(extra)
+
+
 async def _pending_dead_sources(user_id, session: AsyncSession) -> list[str]:
     result = await session.execute(
         select(Source).where(Source.user_id == user_id, Source.dead_notice_pending.is_(True))
@@ -112,12 +133,13 @@ async def deliver_digest(digest: Digest, user: User, session: AsyncSession) -> b
     )
     content_map = {c.id: c for c in content_result.scalars().all()}
 
+    digest_items = [di for di in digest_items if di.content_item_id in content_map]
+    digest_items, more_papers = _limit_papers(digest_items, content_map)
+
     # Group by section
     sections: dict[str, list[dict]] = {}
     for di in digest_items:
-        content = content_map.get(di.content_item_id)
-        if not content:
-            continue
+        content = content_map[di.content_item_id]
         section = di.section
         if section not in sections:
             sections[section] = []
@@ -146,6 +168,7 @@ async def deliver_digest(digest: Digest, user: User, session: AsyncSession) -> b
     settings = get_settings()
     preferences_url = f"{settings.frontend_url.rstrip('/')}/preferences"
     unsub_url = unsubscribe_url(user.id)
+    digest_url = f"{settings.frontend_url.rstrip('/')}/digest"
 
     # Build email HTML
     env = _get_jinja_env()
@@ -155,6 +178,9 @@ async def deliver_digest(digest: Digest, user: User, session: AsyncSession) -> b
             user=user,
             digest=digest,
             sections=sections,
+            item_count=len(digest_items),
+            more_papers=more_papers,
+            digest_url=digest_url,
             generated_at=digest.generated_at.strftime("%B %d, %Y"),
             preferences_url=preferences_url,
             unsubscribe_url=unsub_url,
@@ -179,6 +205,8 @@ async def deliver_digest(digest: Digest, user: User, session: AsyncSession) -> b
 
     # Plain text fallback
     text_body = _build_text_body(user, sections, preferences_url, unsub_url)
+    if more_papers:
+        text_body += f"\n{_more_papers_line(more_papers)}: {digest_url}"
 
     # RFC 8058 one-click unsubscribe + mailto fallback.
     extra_headers = {
@@ -204,6 +232,10 @@ async def deliver_digest(digest: Digest, user: User, session: AsyncSession) -> b
         await session.flush()
 
     return success
+
+
+def _more_papers_line(count: int) -> str:
+    return f"{count} more {'paper is' if count == 1 else 'papers are'} in your digest"
 
 
 def _fallback_html(user: User, sections: dict) -> str:

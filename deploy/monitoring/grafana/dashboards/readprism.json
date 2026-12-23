@@ -380,6 +380,241 @@
           "legendFormat": "beat up"
         }
       ]
+    },
+    {
+      "id": 12,
+      "type": "bargauge",
+      "title": "Main content visible (LCP, p75, 7 days)",
+      "description": "Good is under 2.5 s.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "readprism-prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 48,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "min": 0,
+          "noValue": "No visits yet"
+        },
+        "overrides": []
+      },
+      "options": {
+        "orientation": "horizontal",
+        "displayMode": "basic",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "readprism-prometheus"
+          },
+          "expr": "histogram_quantile(0.75, sum by (le, route, device) (increase(readprism_page_seconds_bucket{metric=\"LCP\"}[7d]))) and on (route, device) (sum by (route, device) (increase(readprism_page_seconds_count{metric=\"LCP\"}[7d])) > 0)",
+          "legendFormat": "{{route}} ({{device}})",
+          "instant": true
+        }
+      ]
+    },
+    {
+      "id": 13,
+      "type": "bargauge",
+      "title": "Response to a tap (INP, p75, 7 days)",
+      "description": "Good is under 0.2 s.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "readprism-prometheus"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 48,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "min": 0,
+          "noValue": "No visits yet"
+        },
+        "overrides": []
+      },
+      "options": {
+        "orientation": "horizontal",
+        "displayMode": "basic",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "readprism-prometheus"
+          },
+          "expr": "histogram_quantile(0.75, sum by (le, route, device) (increase(readprism_page_seconds_bucket{metric=\"INP\"}[7d]))) and on (route, device) (sum by (route, device) (increase(readprism_page_seconds_count{metric=\"INP\"}[7d])) > 0)",
+          "legendFormat": "{{route}} ({{device}})",
+          "instant": true
+        }
+      ]
+    },
+    {
+      "id": 14,
+      "type": "bargauge",
+      "title": "First byte of the page (TTFB, p75, 7 days)",
+      "description": "Good is under 0.8 s.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "readprism-prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 56,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "min": 0,
+          "noValue": "No visits yet"
+        },
+        "overrides": []
+      },
+      "options": {
+        "orientation": "horizontal",
+        "displayMode": "basic",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "readprism-prometheus"
+          },
+          "expr": "histogram_quantile(0.75, sum by (le, route, device) (increase(readprism_page_seconds_bucket{metric=\"TTFB\"}[7d]))) and on (route, device) (sum by (route, device) (increase(readprism_page_seconds_count{metric=\"TTFB\"}[7d])) > 0)",
+          "legendFormat": "{{route}} ({{device}})",
+          "instant": true
+        }
+      ]
+    },
+    {
+      "id": 15,
+      "type": "bargauge",
+      "title": "Median API call as the browser sees it (p75, 7 days)",
+      "description": "Network included. Compare with the server's own time.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "readprism-prometheus"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 56,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "min": 0,
+          "noValue": "No visits yet"
+        },
+        "overrides": []
+      },
+      "options": {
+        "orientation": "horizontal",
+        "displayMode": "basic",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "readprism-prometheus"
+          },
+          "expr": "histogram_quantile(0.75, sum by (le, route, device) (increase(readprism_page_seconds_bucket{metric=\"API\"}[7d]))) and on (route, device) (sum by (route, device) (increase(readprism_page_seconds_count{metric=\"API\"}[7d])) > 0)",
+          "legendFormat": "{{route}} ({{device}})",
+          "instant": true
+        }
+      ]
+    },
+    {
+      "id": 16,
+      "type": "bargauge",
+      "title": "Slowest API routes on the server (average, 24 h)",
+      "description": "",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "readprism-prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 64,
+        "w": 24,
+        "h": 10
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "min": 0,
+          "noValue": "No visits yet"
+        },
+        "overrides": []
+      },
+      "options": {
+        "orientation": "horizontal",
+        "displayMode": "basic",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "readprism-prometheus"
+          },
+          "expr": "topk(12, sum by (route) (increase(readprism_http_request_duration_seconds_sum[24h])) / (sum by (route) (increase(readprism_http_request_duration_seconds_count[24h])) > 0))",
+          "legendFormat": "{{route}}",
+          "instant": true
+        }
+      ]
     }
   ],
   "templating": {

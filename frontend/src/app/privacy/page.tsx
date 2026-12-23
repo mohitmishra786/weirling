@@ -69,6 +69,7 @@ export default function PrivacyPage() {
           <li><strong>What you follow:</strong> your sources, creators, and the newsletters sent to your Weirling address (visible only to you).</li>
           <li><strong>What was learned:</strong> your interest map (topics and weights) and how much you trust each source.</li>
           <li><strong>Articles:</strong> the full text of an article is shortened to an excerpt after 90 days.</li>
+          <li><strong>Page speed:</strong> how long pages took to load, by page and phone or desktop. Added to totals on our own server with nothing that points to you or the article.</li>
         </ul>
       </section>
       <section className="mt-10" aria-labelledby="cookies">

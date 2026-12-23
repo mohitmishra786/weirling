@@ -4,6 +4,7 @@ import { Inter, JetBrains_Mono, Playfair_Display, Source_Serif_4 } from "next/fo
 import "../styles/globals.css";
 import { ServiceWorkerRegister } from "../components/ServiceWorkerRegister";
 import { InstallPrompt } from "../components/InstallPrompt";
+import { PageSpeedReporter } from "../components/PageSpeedReporter";
 
 // Fonts are downloaded at build time and served from this origin (next/font):
 // no render-blocking third-party stylesheet, no request to Google per visit.
@@ -122,6 +123,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
         />
         <ServiceWorkerRegister />
         <InstallPrompt />
+        <PageSpeedReporter />
         {children}
       </body>
     </html>

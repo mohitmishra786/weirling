@@ -4,6 +4,7 @@ import Link from "next/link";
 import { X } from "lucide-react";
 import type { Digest, DigestItem } from "../../lib/types";
 import { DigestSection } from "./DigestSection";
+import { KindFilter, type KindChoice } from "../KindFilter";
 import { api } from "../../lib/api";
 import { readSetting, saveSetting } from "../../lib/storage";
 import { EmergingTopics } from "./EmergingTopics";
@@ -121,9 +122,21 @@ function FirstDigestBanner({ onDismiss }: { onDismiss: () => void }) {
 
 export function DigestView({ digest, userCreatedAt }: DigestViewProps) {
   const [showFirstDigest, setShowFirstDigest] = useState(false);
+  const [kind, setKind] = useState<KindChoice>("all");
 
+  const counts: Record<KindChoice, number> = { all: 0, article: 0, video: 0, paper: 0 };
+  for (const { content } of digest.items) {
+    if (!content) continue;
+    counts.all += 1;
+    counts[content.kind ?? "article"] += 1;
+  }
+  // A new digest may hold none of the kind picked before.
+  const shown = counts[kind] > 0 ? kind : "all";
+  const mixed = [counts.article, counts.video, counts.paper].filter((n) => n > 0).length > 1;
   const grouped = SECTION_ORDER.reduce<Record<string, DigestItem[]>>((acc, s) => {
-    acc[s] = digest.items.filter((i) => i.section === s);
+    acc[s] = digest.items.filter(
+      (i) => i.section === s && (shown === "all" || (i.content?.kind ?? "article") === shown),
+    );
     return acc;
   }, {});
 
@@ -197,6 +210,8 @@ export function DigestView({ digest, userCreatedAt }: DigestViewProps) {
               items from the last two weeks.
             </div>
           )}
+
+          {mixed && <KindFilter value={shown} onChange={setKind} counts={counts} />}
 
           {SECTION_ORDER.map((section) => (
             <DigestSection key={section} name={section} items={grouped[section] || []} />

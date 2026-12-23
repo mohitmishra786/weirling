@@ -88,6 +88,8 @@ export interface FollowedCreator {
   last_published_at: string | null;
 }
 
+export type ContentKind = "article" | "video" | "paper";
+
 export interface ContentItem {
   id: string;
   source_id: string | null;
@@ -114,6 +116,7 @@ export interface ContentItem {
   paywalled?: boolean;
   page_type?: string | null;
   language?: string | null;
+  kind?: ContentKind;
   created_at: string;
 }
 

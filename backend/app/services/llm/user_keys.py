@@ -81,7 +81,7 @@ async def summarizer_for(session: AsyncSession, user_id: uuid.UUID):
         client, model = client_for(row)
     except secretbox.InvalidToken:
         return None  # SECRETS_ENCRYPTION_KEY changed; the reader must add the key again
-    return LLMSummarizer(llm=client, summary_model=model, use_fallback=False)
+    return LLMSummarizer(llm=client, summary_model=model)
 
 
 async def check(api_key: str, base_url: str, model: str | None) -> bool:

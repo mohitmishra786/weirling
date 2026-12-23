@@ -31,7 +31,7 @@ def test_dashboard_queries_only_exported_series():
         )
     )
     # Counters gain _total; histograms expose _bucket/_sum/_count.
-    known = exported | {f"{n}_total" for n in exported} | {f"{n}_bucket" for n in exported}
+    known = exported | {f"{n}_{s}" for n in exported for s in ("total", "bucket", "sum", "count")}
     dashboard = json.loads((MON / "grafana/dashboards/readprism.json").read_text())
     used = {
         name

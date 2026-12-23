@@ -55,14 +55,17 @@ restart keeps sessions and pending sign-in links. `make backup` snapshots it.
 | `LLM_MODEL_FAST` | `openai/gpt-oss-20b` | Item summaries and topics. *Setup screen* |
 | `LLM_MODEL_SUMMARY`, `_TOPICS`, `_SYNTHESIS`, `_INTERESTS` | empty | Override the model for one task ([which model does what](DEPLOYMENT.md#which-model-does-what-225)). |
 | `LLM_SUMMARIZE` | `lazy` | `lazy`: only items that reach a digest or the reader. `all`: every item. |
-| `OPENAI_FALLBACK_ENABLED` | `false` | Fall back to `OPENAI_API_KEY` / `OPENAI_MODEL` when the main provider fails. |
+| `OPENAI_FALLBACK_ENABLED` | `false` | Use OpenAI too, with `OPENAI_API_KEY` and `OPENAI_MODEL` (e.g. `gpt-6-luna`). |
+| `LLM_ORDER` | `claude,xai,llm,openai` | The order providers are asked in. `llm` is the `LLM_*` endpoint. Providers without a key are skipped. |
 | `XAI_API_KEY` | empty | xAI Grok. Not Groq (`api.groq.com`). When set, Grok is tried after Claude and before `LLM_*`. *Setup screen* |
 | `XAI_BASE_URL` | `https://api.x.ai/v1` | OpenAI-compatible base from docs.x.ai. Auth is `Authorization: Bearer`. *Setup screen* |
 | `XAI_MODEL` | `grok-4.7` | Model id sent on every Grok call. `grok-4.7` is the flagship named on the docs.x.ai models page. *Setup screen* |
 
-Order of providers: Claude (`ANTHROPIC_API_KEY`), then xAI Grok (`XAI_API_KEY`),
-then `LLM_*` (Groq at `api.groq.com` by default), then the OpenAI fallback,
-then an extract of the article. A provider that rejects the key, is out of
+Order of providers, unless `LLM_ORDER` says otherwise: Claude
+(`ANTHROPIC_API_KEY`), then xAI Grok (`XAI_API_KEY`), then `LLM_*` (Groq at
+`api.groq.com` by default), then OpenAI, then an extract of the article.
+`./scripts/set_ai_keys.sh` asks for the keys on the server, tests each one and
+sets the order to Claude, OpenAI, Groq. A provider that rejects the key, is out of
 credit or is rate limited is skipped for a while (an hour, 30 minutes, a
 minute) so the next one answers straight away; Groq's daily cap is skipped
 until its `Retry-After`.

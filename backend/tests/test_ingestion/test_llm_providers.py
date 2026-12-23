@@ -180,7 +180,7 @@ async def test_whole_chain_failing_returns_none_for_the_extractive_fallback():
             Link("llm", _groq(groq_down)),
         ]
     )
-    assert await LLMSummarizer(llm=chain, use_fallback=False).summarize("T", "Body") is None
+    assert await LLMSummarizer(llm=chain).summarize("T", "Body") is None
 
 
 @pytest.mark.asyncio
@@ -297,3 +297,68 @@ async def test_xai_failure_falls_through_to_llm(monkeypatch):
     result = await LLMSummarizer(llm=chain).summarize("T", "Body")
     assert result is not None and result.headline == "Groq wrote this"
     assert groq_models == [settings.llm_model_fast]
+
+
+def test_llm_order_puts_openai_between_claude_and_groq(monkeypatch):
+    settings = get_settings()
+    for name, value in {
+        "anthropic_api_key": "sk-ant",
+        "xai_api_key": "",
+        "llm_api_key": "gsk",
+        "openai_fallback_enabled": True,
+        "openai_api_key": "sk-openai",
+        "openai_model": "gpt-6-luna",
+    }.items():
+        monkeypatch.setattr(settings, name, value)
+    assert [link.name for link in instance_chain().links] == ["claude", "llm", "openai"]
+
+    monkeypatch.setattr(settings, "llm_order", "claude, openai, nonsense, llm")
+    chain = instance_chain()
+    assert [link.name for link in chain.links] == ["claude", "openai", "llm"]
+    assert chain.links[1].model == "gpt-6-luna"
+    assert chain.links[1].client.base_url == "https://api.openai.com/v1"
+    assert settings.llm_model_label == settings.anthropic_model
+
+    monkeypatch.setattr(settings, "anthropic_api_key", "")
+    assert settings.llm_model_label == "gpt-6-luna"
+    monkeypatch.setattr(settings, "openai_fallback_enabled", False)
+    assert [link.name for link in instance_chain().links] == ["llm"]
+
+
+@pytest.mark.asyncio
+async def test_openai_reasoning_models_get_the_parameters_they_accept():
+    sent = []
+
+    def ok(request: httpx.Request) -> httpx.Response:
+        sent.append(json.loads(request.content))
+        return httpx.Response(200, json={"choices": [{"message": {"content": "hi"}}]})
+
+    for base in ("https://api.openai.com/v1", "https://api.groq.com/openai/v1"):
+        client = LLMClient(base_url=base, api_key="k", transport=httpx.MockTransport(ok))
+        for model in ("gpt-6-luna", "gpt-4o-mini"):
+            await client.complete(
+                model=model, messages=[{"role": "user", "content": "hi"}], max_tokens=100
+            )
+    luna, *others = sent
+    assert luna["max_completion_tokens"] > 100 and luna["reasoning_effort"] == "low"
+    assert "temperature" not in luna and "max_tokens" not in luna
+    for payload in others:
+        assert payload["max_tokens"] == 100 and "temperature" in payload
+
+
+@pytest.mark.asyncio
+async def test_an_openai_account_without_credit_is_paused_not_retried():
+    calls = {"n": 0}
+    clock = _Clock()
+
+    def no_credit(_: httpx.Request) -> httpx.Response:
+        calls["n"] += 1
+        return httpx.Response(429, json={"error": {"code": "insufficient_quota"}})
+
+    client = _groq(no_credit, clock=clock)
+    msg = [{"role": "user", "content": "hi"}]
+    assert await client.complete(model="m", messages=msg) is None
+    assert await client.complete(model="m", messages=msg) is None
+    assert calls["n"] == 1 and client.cooling_down
+    clock.t += 1801
+    assert not client.cooling_down

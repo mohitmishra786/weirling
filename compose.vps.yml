@@ -44,3 +44,12 @@ services:
       NEXT_PUBLIC_API_URL: https://api.weirling.com
       HOSTNAME: 0.0.0.0
     ports: !override ["127.0.0.1:3001:3000"]
+  # Only with --profile monitoring. Reach Grafana over SSH:
+  #   ssh -L 3002:127.0.0.1:3002 <server>, then http://localhost:3002
+  prometheus:
+    restart: unless-stopped
+    mem_limit: 512m
+  grafana:
+    restart: unless-stopped
+    mem_limit: 512m
+    ports: !override ["127.0.0.1:3002:3000"]

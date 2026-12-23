@@ -1,0 +1,13 @@
+[Unit]
+Description=Weirling backup with an encrypted off-site copy
+After=docker.service network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=@USER@
+WorkingDirectory=@DIR@
+EnvironmentFile=/etc/weirling/offsite.env
+ExecStart=@DIR@/scripts/offsite_backup.sh
+TimeoutStartSec=1h
+Nice=10
