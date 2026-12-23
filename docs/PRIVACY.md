@@ -41,6 +41,10 @@ controller. This template refers to whoever runs the instance as "we".
   first good digest), stay on our server, and use no third-party analytics.
   Self-hosted instances record none unless the operator turns
   `PRODUCT_METRICS` on.
+- **Page speed:** your browser tells our server how long a page took to load
+  and respond, which page it was (never which article), and whether the screen
+  is phone or desktop size. It is added to totals with nothing that points to
+  you, and the totals are kept for 30 days.
 
 We do **not** sell personal data, and we do not use it for advertising.
 
@@ -107,7 +111,7 @@ never shown to other users, and is only readable by you.
 Weirling can send data to the third-party services below when configured. See
 [THIRD_PARTY_SERVICES.md](THIRD_PARTY_SERVICES.md) for details.
 
-- **Groq** (and optionally OpenAI): article text/titles are sent to generate
+- **Anthropic (Claude), OpenAI and Groq:** article text/titles are sent to generate
   summaries, and the description of your interests you write during
   onboarding is sent once to turn it into topics. Summaries are cached. If
   you add your own LLM key, your requests go to the provider you chose.
@@ -115,16 +119,19 @@ Weirling can send data to the third-party services below when configured. See
   the content of the emails we send you (digests, sign-in and account
   messages). Replies you send us go to our own mailboxes. Self-hosters use
   their own provider.
-- **Hosting (on the hosted service):** Railway (United States) runs the API,
-  workers, database and cache, so it stores everything above; Vercel (United
-  States) serves the web app and sees request metadata such as IP address and
-  pages visited. Neither may use the data for its own purposes.
+- **Hosting (on the hosted service):** OVHcloud (Mumbai, India) runs the web
+  app, API, workers, database and cache, so it stores everything above;
+  Cloudflare carries the traffic and sees request metadata such as IP address
+  and pages visited, and stores backups that are encrypted before they leave
+  our server. Neither may use the data for its own purposes.
 - **Postgres, Redis, Browserless:** run within the operator's own
-  infrastructure (on the hosted service, at Railway).
+  infrastructure (on the hosted service, at OVHcloud).
 
-**Where your data is:** the hosted service stores and processes data in the
-United States. If you are outside it (for example in India or the EU), your
-data is transferred there under these providers' data-processing terms.
+**Where your data is:** the hosted service stores data in India. Encrypted
+backups are held by Cloudflare, which may keep them in another country. Email
+and AI summaries are processed in the United States. If you are outside these
+countries (for example in the EU), your data is transferred there under these
+providers' data-processing terms.
 
 Self-hosters may supply their own API keys, in which case those providers'
 terms apply to the operator.

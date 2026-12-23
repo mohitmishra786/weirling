@@ -1,30 +1,51 @@
 "use client";
-import { useEffect, useState, useCallback } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "../../../lib/api";
 import type { FeedItem } from "../../../lib/types";
 import { ContentCard } from "../../../components/digest/ContentCard";
+import { KindFilter, type KindChoice } from "../../../components/KindFilter";
+
+const PAGE_SIZE = 20;
 
 export default function FeedPage() {
   const [items, setItems] = useState<FeedItem[]>([]);
+  const [kind, setKind] = useState<KindChoice>("all");
   const [page, setPage] = useState(1);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [failed, setFailed] = useState(false);
   const [hasMore, setHasMore] = useState(true);
+  // A slow answer for the previous filter must not replace the current one.
+  const latest = useRef(0);
 
-  const loadItems = useCallback(async (p: number) => {
+  const loadItems = useCallback(async (p: number, choice: KindChoice) => {
+    const call = ++latest.current;
     setLoading(true);
+    setFailed(false);
     try {
-      const newItems = await api.content.feed(p, 20);
-      if (newItems.length < 20) setHasMore(false);
+      const newItems = await api.content.feed(p, PAGE_SIZE, choice === "all" ? undefined : choice);
+      if (call !== latest.current) return;
+      setHasMore(newItems.length === PAGE_SIZE);
       setItems((prev) => (p === 1 ? newItems : [...prev, ...newItems]));
-    } catch {}
+      setPage(p);
+    } catch {
+      if (call !== latest.current) return;
+      setFailed(true);
+    }
     setLoading(false);
   }, []);
 
   useEffect(() => {
     queueMicrotask(() => {
-      void loadItems(1);
+      void loadItems(1, "all");
     });
   }, [loadItems]);
+
+  const choose = (choice: KindChoice) => {
+    if (choice === kind) return;
+    setKind(choice);
+    setItems([]);
+    void loadItems(1, choice);
+  };
 
   return (
     <div>
@@ -35,6 +56,8 @@ export default function FeedPage() {
           All ingested items, ranked by personal relevance.
         </p>
       </header>
+
+      <KindFilter value={kind} onChange={choose} />
 
       <div className="card-grid">
         {items.map((item) => (
@@ -58,10 +81,22 @@ export default function FeedPage() {
         </div>
       )}
 
-      {!loading && hasMore && (
+      {!loading && failed && (
+        <p role="alert" className="mt-6 text-center text-sm text-stone-400">
+          Couldn’t load your feed. Check your connection and try again.
+        </p>
+      )}
+
+      {!loading && !failed && items.length === 0 && (
+        <p role="status" className="py-12 text-center text-sm text-stone-400">
+          Nothing here yet.
+        </p>
+      )}
+
+      {!loading && (failed || (hasMore && items.length > 0)) && (
         <div className="mt-6 text-center">
-          <button onClick={() => { const n = page + 1; setPage(n); loadItems(n); }} className="btn-secondary">
-            Load more
+          <button onClick={() => void loadItems(items.length > 0 ? page + 1 : 1, kind)} className="btn-secondary">
+            {failed ? "Try again" : "Load more"}
           </button>
         </div>
       )}

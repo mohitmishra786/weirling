@@ -3,7 +3,9 @@ from __future__ import annotations
 import uuid
 from datetime import datetime
 
-from pydantic import BaseModel
+from pydantic import BaseModel, computed_field
+
+from app.services.content_kind import kind_of
 
 
 class ContentItemRead(BaseModel):
@@ -38,6 +40,12 @@ class ContentItemRead(BaseModel):
     lead_image_url: str | None = None
     origin: str = "followed"
     created_at: datetime
+
+    @computed_field  # type: ignore[prop-decorator]
+    @property
+    def kind(self) -> str:
+        """ "article", "video" or "paper", for the filters in the app."""
+        return kind_of(self.url)
 
 
 class ContentItemFullRead(ContentItemRead):

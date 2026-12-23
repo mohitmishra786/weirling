@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request, status
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -11,6 +11,7 @@ from app.database import get_db
 from app.models.user import User
 from app.services.metrics import analytics
 from app.services.ranking.evaluation import evaluate_user_ranking
+from app.utils.ratelimit import RateLimiter
 
 router = APIRouter(prefix="/metrics", tags=["metrics"])
 settings = get_settings()
@@ -64,6 +65,45 @@ async def require_owner_or_metrics_token(
     )
 
 
+class PageMeasurement(BaseModel):
+    metric: str = Field(max_length=8)
+    value: float
+
+
+class PageSpeedReport(BaseModel):
+    route: str = Field(max_length=64)
+    device: str = Field(max_length=16)
+    measurements: list[PageMeasurement] = Field(max_length=12)
+
+
+@router.post(
+    "/page-speed",
+    status_code=status.HTTP_204_NO_CONTENT,
+    dependencies=[Depends(RateLimiter(120, 60, "page-speed"))],
+)
+async def page_speed(request: Request) -> None:
+    """Browser page timings, sent as the page closes.
+
+    Anonymous on purpose: no account, address or article is read or stored.
+    navigator.sendBeacon sends plain text, which needs no preflight request,
+    so the JSON is parsed here.
+    """
+    from app.services.metrics.prometheus import observe_page
+
+    # Only this instance's own web app reports; anything else is noise.
+    if request.headers.get("origin") not in get_settings().web_origins:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Unknown origin")
+    try:
+        size = int(request.headers.get("content-length") or 0)
+        if not 0 < size <= 2048:
+            raise ValueError("size")
+        report = PageSpeedReport.model_validate_json(await request.body())
+    except ValueError:  # includes pydantic's ValidationError
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Not a report")
+    for m in report.measurements:
+        observe_page(m.metric, report.route, report.device, m.value)
+
+
 class RankingEvalRead(BaseModel):
     n: int
     read_prediction_auc: float | None
@@ -87,7 +127,7 @@ async def llm_status(
     # LLM_API_KEY (or the deprecated GROQ_API_KEY it absorbs) or the OpenAI
     # fallback. Checking groq_api_key alone said "no key" on every install
     # configured the current way.
-    has_primary_key = bool(s.llm_configured or s.openai_api_key)
+    has_primary_key = s.llm_configured
     from app.utils.embeddings import active_embedder
 
     embedder = active_embedder()
@@ -99,7 +139,8 @@ async def llm_status(
         "claude_model": s.anthropic_model if s.anthropic_api_key else None,
         # xAI Grok (XAI_API_KEY). Separate from Groq, which is LLM_BASE_URL.
         "xai_model": s.xai_model if s.xai_api_key else None,
-        "openai_fallback_enabled": s.openai_fallback_enabled and bool(s.openai_api_key),
+        "openai_fallback_enabled": s.openai_configured,
+        "openai_model": s.openai_model if s.openai_configured else None,
         # The embedder that is really running, not just the configured one (#195).
         "embedding_model": embedder["name"],
         "embedding_is_hash": embedder["is_hash"],

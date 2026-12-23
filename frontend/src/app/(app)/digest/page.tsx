@@ -28,8 +28,11 @@ export default function DigestPage() {
         setLoading(false);
         return;
       }
-      const d = await api.digest.latest();
-      setDigest(d);
+      // An email links to its own edition; a newer one may exist by now.
+      const linked = new URLSearchParams(window.location.search).get("id");
+      const edition =
+        linked && /^[0-9a-f-]{36}$/i.test(linked) ? await api.digest.get(linked).catch(() => null) : null;
+      setDigest(edition ?? (await api.digest.latest()));
     } catch (err: unknown) {
       // 404 means no digest yet — that's a valid state, not an error.
       setError("");

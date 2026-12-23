@@ -39,6 +39,8 @@ function LlmStatus() {
     llm_configured: boolean;
     model_primary: string;
     model_fast: string;
+    claude_model?: string | null;
+    openai_model?: string | null;
     xai_model?: string | null;
     openai_fallback_enabled: boolean;
     embedding_model?: string;
@@ -62,9 +64,11 @@ function LlmStatus() {
         )}
         <span>
           Summaries: {status.llm_configured ? "AI summaries on" : "extract summaries (no AI key)"} ·{" "}
-          {status.model_primary} · fast: {status.model_fast}
-          {status.xai_model ? ` · xAI ${status.xai_model}` : ""}
-          {status.openai_fallback_enabled ? " · OpenAI fallback on" : ""}
+          {[
+            ...new Set(
+              [status.claude_model, status.openai_model, status.xai_model, status.model_primary, status.model_fast].filter(Boolean),
+            ),
+          ].join(" · ")}
         </span>
       </p>
       {status.embedding_model && (

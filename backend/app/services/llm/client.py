@@ -13,9 +13,11 @@ from __future__ import annotations
 import asyncio
 import json
 import random
+import re
 import time
 from collections.abc import Awaitable, Callable
 from typing import Any
+from urllib.parse import urlsplit
 
 import httpx
 
@@ -27,6 +29,12 @@ logger = get_logger(__name__)
 # v2: summaries in the article's language (#248).
 PROMPT_VERSION = "summarize-v3"
 _MAX_ATTEMPTS = 3
+# An account without credit answers 429 to every call until someone tops it up.
+_NO_CREDIT_PAUSE = 1800.0
+# OpenAI's reasoning models, which think before answering and reject sampling
+# settings. The thinking counts against the token limit, hence the headroom.
+_OPENAI_REASONING = re.compile(r"^(?:gpt-[5-9]|o\d)", re.I)
+_THINKING_HEADROOM = 2048
 
 Clock = Callable[[], float]
 Sleeper = Callable[[float], Awaitable[None]]
@@ -236,15 +244,16 @@ class LLMClient:
 
         estimate = max(1, sum(len(m.get("content", "")) for m in messages) // 4 + max_tokens)
         await self._bucket.acquire(estimate)
-        payload: dict[str, Any] = {
-            "model": model,
-            "messages": messages,
-            "temperature": temperature,
-            "max_tokens": max_tokens,
-        }
+        payload: dict[str, Any] = {"model": model, "messages": messages}
+        effort = reasoning_effort(model)
+        if urlsplit(self.base_url).hostname == "api.openai.com" and _OPENAI_REASONING.match(model):
+            payload["max_completion_tokens"] = max_tokens + _THINKING_HEADROOM
+            effort = effort or "low"
+        else:
+            payload["temperature"] = temperature
+            payload["max_tokens"] = max_tokens
         if json_mode:
             payload["response_format"] = {"type": "json_object"}
-        effort = reasoning_effort(model)
         if effort:
             payload["reasoning_effort"] = effort
 
@@ -268,13 +277,24 @@ class LLMClient:
                     logger.warning("LLM response was not a chat completion: %s", e)
                     return None
                 usage = data.get("usage") if isinstance(data, dict) else None
-                await _record(True, tokens=int((usage or {}).get("total_tokens") or 0))
+                tokens = int((usage or {}).get("total_tokens") or 0)
+                if not text.strip():
+                    # A reasoning model can spend its whole budget thinking.
+                    logger.warning("LLM returned an empty answer")
+                    await _record(False, "empty answer", tokens=tokens)
+                    return None
+                await _record(True, tokens=tokens)
                 return text
 
             body = resp.text[:500]
             if _is_model_missing(resp.status_code, body):
                 self._trip(model, body)
                 await _record(False, f"model {model} not available")
+                return None
+            if resp.status_code == 429 and "insufficient_quota" in body:
+                logger.warning("LLM account at %s has no credit left", self.base_url)
+                self._cooldown_until = self._clock() + _NO_CREDIT_PAUSE
+                await _record(False, "no credit left")
                 return None
             if resp.status_code == 429 or resp.status_code >= 500:
                 last_status = resp.status_code

@@ -3,7 +3,6 @@ from __future__ import annotations
 import json
 
 from app.config import get_settings
-from app.services.llm.client import LLMClient
 from app.services.llm.providers import Provider, instance_chain
 from app.utils.logging import get_logger
 
@@ -130,21 +129,18 @@ def _parse_result(raw: str) -> SummarizationResult | None:
 
 
 class LLMSummarizer:
-    """Provider-agnostic summarizer: Claude, then the OpenAI-compatible endpoint (see `providers`)."""
+    """Provider-agnostic summarizer: the configured providers in order (see `providers`)."""
 
     def __init__(
         self,
         llm: Provider | None = None,
         *,
         summary_model: str | None = None,
-        use_fallback: bool = True,
     ) -> None:
         self._llm_client = llm
-        self._fallback_client: LLMClient | None = None
         # A reader's own key (#255) brings its own model and never falls back
         # to the instance's provider.
         self._summary_model = summary_model
-        self._use_fallback = use_fallback
 
     def _llm(self) -> Provider:
         if self._llm_client is None:
@@ -172,25 +168,6 @@ class LLMSummarizer:
             user=prompt,
             max_tokens=1024,
         )
-        if (
-            data is None
-            and self._use_fallback
-            and current.openai_fallback_enabled
-            and current.openai_api_key
-            and current.openai_model
-        ):
-            if self._fallback_client is None:
-                self._fallback_client = LLMClient(
-                    base_url=current.openai_base_url,
-                    api_key=current.openai_api_key,
-                )
-            fallback = self._fallback_client
-            data = await fallback.complete_json(
-                model=current.openai_model,
-                system=_SYSTEM_PROMPT,
-                user=prompt,
-                max_tokens=1024,
-            )
         if not data:
             return None
         result = _parse_result_data(data)

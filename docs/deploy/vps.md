@@ -14,8 +14,10 @@ No new domain or GPU is needed. Budget separately for renewals, mailboxes,
 usage above free allowances and optional inference.
 
 Use Docker Compose on one host. Keep local semantic embeddings and the three
-separate workers. Leave optional browser rendering and monitoring profiles off
-initially. A server failure stops the entire app, so off-site recovery and
+separate workers. Leave optional browser rendering off. Monitoring
+(`docker compose --profile monitoring up -d prometheus grafana`) is capped at
+1 GB here, and Grafana is reachable only over SSH:
+`ssh -L 3002:127.0.0.1:3002 <server>`, then <http://localhost:3002>. A server failure stops the entire app, so off-site recovery and
 independent uptime checks are part of the deployment.
 
 | Destination | Route or storage |
@@ -156,7 +158,8 @@ upload integrity, alert on a missed backup and restore monthly into an
 isolated environment. Start with 14 daily and four weekly recovery points.
 Track storage against [R2 allowances](https://developers.cloudflare.com/r2/pricing/).
 Target at most 24 hours of lost data and a four-hour restore. Measure both.
-The Compose overlay alone does not configure backup automation or alerts.
+The Compose overlay alone does not configure backup automation or alerts:
+`./scripts/setup_offsite.sh` does ([details](../DEPLOYMENT.md#off-site-copy-and-an-outside-alert)).
 
 Monitor external web and API health, Beat heartbeat, queue age, disk growth,
 peak memory, digest delivery failures and mail costs. Update the published

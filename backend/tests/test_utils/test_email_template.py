@@ -66,7 +66,10 @@ def context() -> dict:
     }
     return {
         "user": SimpleNamespace(display_name="Reader", email="r@example.com"),
-        "digest": SimpleNamespace(total_items=4),
+        "digest": SimpleNamespace(total_items=6),
+        "item_count": 4,
+        "more_papers": 2,
+        "digest_url": "https://rp.example/digest",
         "sections": sections,
         "generated_at": datetime(2026, 10, 20, tzinfo=UTC).strftime("%B %d, %Y"),
         "preferences_url": "https://rp.example/preferences",
@@ -159,6 +162,14 @@ def test_labels_ai_summaries_and_discovery_sources():
     html = render()
     assert html.count(">AI summary</span>") == 3  # the extractive one has no label
     assert "via a link in Simon Willison&#39;s blog" in html
+
+
+def test_links_to_papers_left_out_of_the_email():
+    assert ">2 more papers are in your digest</a>" in render()
+    one = (
+        _get_jinja_env().get_template("digest_email.html").render(**context() | {"more_papers": 1})
+    )
+    assert ">1 more paper is in your digest</a>" in one
 
 
 def test_footer_links_and_dead_source_fix():

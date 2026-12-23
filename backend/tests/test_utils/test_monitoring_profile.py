@@ -31,7 +31,11 @@ def test_dashboard_queries_only_exported_series():
         )
     )
     # Counters gain _total; histograms expose _bucket/_sum/_count.
-    known = exported | {f"{n}_total" for n in exported} | {f"{n}_bucket" for n in exported}
+    source = (ROOT / "backend/app/services/metrics/prometheus.py").read_text()
+    histograms = set(re.findall(r'Histogram\(\s*"(readprism_[a-z0-9_]+)"', source))
+    assert histograms
+    known = exported | {f"{n}_total" for n in exported}
+    known |= {f"{n}_{part}" for n in histograms for part in ("bucket", "sum", "count")}
     dashboard = json.loads((MON / "grafana/dashboards/readprism.json").read_text())
     used = {
         name

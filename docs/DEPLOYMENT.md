@@ -297,6 +297,10 @@ are loaded as Prometheus rules (`deploy/monitoring/alerts.yml`).
   `Authorization: Bearer …` or `X-Metrics-Token`.
 - Set `LLM_COST_PER_MILLION_TOKENS` to see cost.
 - Set `GRAFANA_ADMIN_PASSWORD` before exposing Grafana.
+- **Page speed on real devices:** the web app reports how long its pages took
+  to load and respond to `POST /api/v1/metrics/page-speed` on this server. It
+  sends the page, phone or desktop, and the timings; no account, address or
+  article. The dashboard shows the 75th percentile over 7 days.
 
 ### Errors and ranking quality
 
@@ -371,7 +375,39 @@ Both examples run nightly at 03:15 from the folder with your
     systemctl list-timers readprism-backup.timer   # next run
     ```
 
-### Copy it off the box
+### Off-site copy and an outside alert
+
+On a systemd server, one command sets up both:
+
+```bash
+./scripts/setup_offsite.sh
+```
+
+It asks for a [Cloudflare R2](https://developers.cloudflare.com/r2/) bucket and
+an API token limited to that bucket, and for a
+[healthchecks.io](https://healthchecks.io) API key. It then installs two timers:
+
+- **Every night at 20:30 UTC**, `scripts/offsite_backup.sh` takes a backup,
+  encrypts it with restic, uploads it, downloads it again to compare, and keeps
+  14 daily and 4 weekly copies. On the 1st of the month it also restores the
+  copy into a scratch database.
+- **Every 2 minutes**, `scripts/site_check.sh` loads the public site and API.
+  healthchecks.io emails you when either fails, when a backup is missed, or
+  when the server goes silent.
+
+!!! danger "Keep the recovery password somewhere else"
+    The script prints it once. Without it the off-site copies can't be opened.
+
+To get a backup back on any machine with restic installed:
+
+```bash
+export AWS_ACCESS_KEY_ID=... AWS_SECRET_ACCESS_KEY=...   # the R2 token
+export RESTIC_REPOSITORY=s3:https://<account id>.r2.cloudflarestorage.com/<bucket>
+restic snapshots                                  # asks for the recovery password
+restic restore latest --target ./restored
+```
+
+### Copy it off the box by hand
 
 A backup on the same disk doesn't survive that disk. Run one of these after
 the backup (with `&&` in the cron line, or as `ExecStartPost=` in the unit).

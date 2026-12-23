@@ -118,13 +118,12 @@ async def test_digest_summaries_use_the_readers_key_without_fallback_or_quota(
             base=llm.base_url,
             key=llm.api_key,
             model=summarizer._summary_model,
-            fallback=summarizer._use_fallback,
         )
         return 7
 
     with patch("app.services.summarization.lazy.ensure_llm_summaries", fake_ensure):
         assert await summarize_placed(user, [], db_session) == 7
-    assert seen == {"base": GROQ, "key": KEY, "model": "my-model", "fallback": False}
+    assert seen == {"base": GROQ, "key": KEY, "model": "my-model"}
     assert await ent.used_today(user.id, ent.LLM_SUMMARIES) == 0
 
 

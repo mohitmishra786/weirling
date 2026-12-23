@@ -4,6 +4,7 @@
 
 - HTTP request counts and latency by route template, from a middleware in
   this process;
+- page speed measured by browsers (POST /api/v1/metrics/page-speed);
 - the queue telemetry behind GET /api/v1/metrics/queues (#239): queue wait
   and task runtime p50/p95, digest on-time ratio;
 - queue depth, worker and beat heartbeat age (#234);
@@ -12,7 +13,7 @@
 - LLM calls and tokens over 24 h, and their cost when
   LLM_COST_PER_MILLION_TOKENS is set.
 
-Everything except the HTTP series is computed at scrape time into a fresh
+Everything except the HTTP and page series is computed at scrape time into a fresh
 registry, because workers run in other processes; their numbers come from
 Redis and the database.
 """
@@ -37,7 +38,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import get_settings
 
-__all__ = ["CONTENT_TYPE_LATEST", "HTTP_REGISTRY", "observe_request", "render"]
+__all__ = ["CONTENT_TYPE_LATEST", "HTTP_REGISTRY", "observe_page", "observe_request", "render"]
 
 HTTP_REGISTRY = CollectorRegistry()
 HTTP_REQUESTS = Counter(
@@ -53,6 +54,59 @@ HTTP_LATENCY = Histogram(
     buckets=(0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10),
     registry=HTTP_REGISTRY,
 )
+
+# How fast pages are on readers' own devices, reported by the browser. Only the
+# page, phone or desktop, and the number: nothing that points to a reader.
+PAGE_ROUTES = (
+    "/",
+    "/digest",
+    "/feed",
+    "/read",
+    "/sources",
+    "/creators",
+    "/search",
+    "/interests",
+    "/preferences",
+    "other",
+)
+PAGE_DEVICES = ("phone", "desktop")
+# API is the median time of the page's calls to this API, network included.
+PAGE_TIMINGS = ("TTFB", "FCP", "LCP", "INP", "API")
+PAGE_SECONDS = Histogram(
+    "readprism_page_seconds",
+    "Page speed in browsers, by metric.",
+    ["metric", "route", "device"],
+    buckets=(0.05, 0.1, 0.2, 0.3, 0.5, 0.8, 1, 1.5, 2, 2.5, 3, 4, 6, 10),
+    registry=HTTP_REGISTRY,
+)
+PAGE_SHIFT = Histogram(
+    "readprism_page_layout_shift",
+    "Cumulative layout shift in browsers.",
+    ["route", "device"],
+    buckets=(0.01, 0.05, 0.1, 0.15, 0.25, 0.5, 1),
+    registry=HTTP_REGISTRY,
+)
+# Start every series at zero, or Prometheus misses the first report of each.
+for _route in PAGE_ROUTES:
+    for _device in PAGE_DEVICES:
+        PAGE_SHIFT.labels(_route, _device)
+        for _metric in PAGE_TIMINGS:
+            PAGE_SECONDS.labels(_metric, _route, _device)
+
+
+def observe_page(metric: str, route: str, device: str, value: float) -> bool:
+    """Record one browser measurement; False when it isn't one we know."""
+    if device not in PAGE_DEVICES or not 0 <= value < float("inf"):
+        return False
+    route = route if route in PAGE_ROUTES else "other"
+    if metric == "CLS":
+        PAGE_SHIFT.labels(route, device).observe(value)
+    elif metric in PAGE_TIMINGS:
+        PAGE_SECONDS.labels(metric, route, device).observe(value / 1000)
+    else:
+        return False
+    return True
+
 
 LLM_CALLS_KEY = "llm:calls:{outcome}:{hour}"
 LLM_TOKENS_KEY = "llm:tokens:{hour}"

@@ -1,12 +1,11 @@
 """The instance's LLM providers, tried in order.
 
-Claude (ANTHROPIC_API_KEY) comes first when it is set, with ANTHROPIC_MODEL
-for every task. xAI Grok (XAI_API_KEY, not Groq) is next when it is set, with
-XAI_MODEL on the OpenAI-compatible endpoint. The OpenAI-compatible LLM_*
-endpoint (Groq by default) takes whatever those can't answer, with its
-per-task models. A provider that returns None, or is benched or cooling down,
-is passed over; None from the whole chain means the caller keeps its
-extractive fallback.
+LLM_ORDER sets the order. By default Claude (ANTHROPIC_API_KEY) comes first,
+then xAI Grok (XAI_API_KEY, not Groq), then the OpenAI-compatible LLM_*
+endpoint (Groq by default) with its per-task models, then OpenAI. Only
+providers with a key are asked. A provider that returns None, or is benched
+or cooling down, is passed over; None from the whole chain means the caller
+keeps its extractive fallback.
 """
 
 from __future__ import annotations
@@ -77,23 +76,33 @@ class ProviderChain:
         return None
 
 
+# Paid OpenAI accounts allow far more; this only smooths a burst.
+_OPENAI_TPM = 200_000
+_OPENAI_RPM = 60
+
+
 def instance_chain() -> ProviderChain:
-    """Claude, then xAI Grok, then LLM_*. Build once per process so
+    """The configured providers in LLM_ORDER. Build once per process so
     rate buckets, benches and cooldowns persist between calls."""
     from app.services.llm.anthropic_client import AnthropicClient
     from app.services.llm.client import LLMClient
 
     settings = get_settings()
     links: list[Link] = []
-    if settings.anthropic_api_key:
-        links.append(Link("claude", AnthropicClient(), model=settings.anthropic_model))
-    if settings.xai_api_key:
-        links.append(
-            Link(
-                "xai",
-                LLMClient(base_url=settings.xai_base_url, api_key=settings.xai_api_key),
-                model=settings.xai_model,
+    for name in settings.llm_providers:
+        if name == "claude" and settings.anthropic_api_key:
+            links.append(Link(name, AnthropicClient(), model=settings.anthropic_model))
+        elif name == "xai" and settings.xai_api_key:
+            client = LLMClient(base_url=settings.xai_base_url, api_key=settings.xai_api_key)
+            links.append(Link(name, client, model=settings.xai_model))
+        elif name == "openai" and settings.openai_configured:
+            client = LLMClient(
+                base_url=settings.openai_base_url,
+                api_key=settings.openai_api_key,
+                tpm=_OPENAI_TPM,
+                rpm=_OPENAI_RPM,
             )
-        )
-    links.append(Link("llm", LLMClient()))
+            links.append(Link(name, client, model=settings.openai_model))
+        elif name == "llm":
+            links.append(Link(name, LLMClient()))
     return ProviderChain(links)

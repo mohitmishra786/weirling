@@ -35,7 +35,7 @@
 </style>
 </head>
 <body class="rp-body" style="margin:0;padding:0;background:#f5f5f4;">
-<div style="display:none;max-height:0;overflow:hidden;mso-hide:all;">{{ digest.total_items }} reads ranked for you{% if lead_title %}: {{ lead_title }}{% endif %}&#8199;&#65279;&#847;&#8199;&#65279;&#847;</div>
+<div style="display:none;max-height:0;overflow:hidden;mso-hide:all;">{{ item_count }} reads ranked for you{% if lead_title %}: {{ lead_title }}{% endif %}&#8199;&#65279;&#847;&#8199;&#65279;&#847;</div>
 <table role="presentation" class="rp-bg" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:#f5f5f4;">
 <tr><td align="center" style="padding:24px 12px;">
 <table role="presentation" class="rp-container" width="600" cellpadding="0" cellspacing="0" border="0" style="width:600px;max-width:600px;">
@@ -52,7 +52,7 @@
         </td>
       </tr>
     </table>
-    <div class="rp-muted" style="font-size:13px;color:#78716c;margin-top:6px;">{{ generated_at }} · {{ digest.total_items }} items ranked for you</div>
+    <div class="rp-muted" style="font-size:13px;color:#78716c;margin-top:6px;">{{ generated_at }} · {{ item_count }} items ranked for you</div>
   </td></tr>
 
 {% for section_name in ["lead", "creator", "deep_reads", "more", "discovery"] %}
@@ -89,6 +89,12 @@
     {% endfor %}
   {% endif %}
 {% endfor %}
+
+  {% if more_papers %}
+  <tr><td style="padding:6px 4px 0;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:14px;line-height:1.6;">
+    <a class="rp-link" href="{{ digest_url }}" style="color:#b45309;text-decoration:none;">{{ more_papers }} more {{ "paper is" if more_papers == 1 else "papers are" }} in your digest</a>
+  </td></tr>
+  {% endif %}
 
   <tr><td class="rp-muted" style="padding:24px 4px 0;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:12px;line-height:1.6;color:#a8a29e;">
     {% if dead_sources %}

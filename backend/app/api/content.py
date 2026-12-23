@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import uuid
+from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy import select
@@ -11,6 +12,7 @@ from app.database import get_db
 from app.models.content import ContentItem, UserContentInteraction
 from app.models.user import User
 from app.schemas.content import ContentItemFullRead, ContentItemRead, FeedItem
+from app.services.content_kind import kind_filter
 from app.utils.logging import get_logger
 
 router = APIRouter(prefix="/content", tags=["content"])
@@ -22,6 +24,7 @@ async def get_feed(
     page: int = Query(1, ge=1),
     limit: int = Query(20, ge=1, le=100),
     section: str | None = Query(None),
+    kind: Literal["article", "video", "paper"] | None = Query(None),
     session: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ) -> list[FeedItem]:
@@ -57,7 +60,12 @@ async def get_feed(
             & (UserContentInteraction.user_id == current_user.id),
             isouter=True,
         )
-        .where(in_scope, visible_item_filter(current_user.id), not_blocked_filter())
+        .where(
+            in_scope,
+            visible_item_filter(current_user.id),
+            not_blocked_filter(),
+            *([kind_filter(kind)] if kind else []),
+        )
         .order_by(
             UserContentInteraction.prs_score.desc().nullslast(),
             ContentItem.fetched_at.desc(),
