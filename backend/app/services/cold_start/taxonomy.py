@@ -114,9 +114,13 @@ _TURN = re.compile(r"\b(?:but|only|just)\b", re.IGNORECASE)
 _SENTENCE_WORDS = frozenset(
     """i me we us you he she they it is are was were be been am do does did have has had will would
     can could should that this these those which who what when where why how because if than then
-    want need think feel know get got make more most much very really wants needs
-    finding learning reading using building making""".split()
+    want need think feel know get got make more most much very really wants needs""".split()
 )
+
+
+# Verbs that are no topic alone ("finding and exploiting bugs"), unlike in
+# "reinforcement learning".
+_LONE_VERBS = frozenset("finding learning reading using building making".split())
 
 
 def _strong_labels(phrase: str) -> list[str]:
@@ -177,7 +181,7 @@ def topics_from_text(text: str) -> list[str]:
                 own.append(phrase)  # LLVM, ELF, JEPA: more precise than any group
             elif labels:
                 own.append(labels[0])
-            elif len(phrase) > 2 and low not in _SENTENCE_WORDS:
+            elif len(phrase) > 2 and low not in _SENTENCE_WORDS | _LONE_VERBS:
                 own.append(phrase[0].upper() + phrase[1:])
         elif len(words) <= MAX_TOPIC_WORDS and not _SENTENCE_WORDS & set(words):
             own.append(phrase[0].upper() + phrase[1:])
@@ -194,13 +198,14 @@ def suggested_topics(
     then curated neighbours. Leaves out what the reader has or ruled out."""
     _, unwanted = _phrases(text)
     skip = {t.lower() for t in topics}
-    skip |= {label.lower() for phrase in unwanted for label in _strong_labels_anywhere(phrase)}
+    ruled_out = {label for phrase in unwanted for label in _strong_labels_anywhere(phrase)}
     named = [label for topic in topics for label in _strong_labels(topic.lower())]
     related = {t["label"]: t.get("related", []) for t in _topics()}
     out: list[str] = []
     neighbours = [n for name in named for n in related[name]]
     for label in [*(extra or []), *named, *neighbours]:
-        if label.lower() not in skip:
+        # "postgres" is ruled out by "not PostgreSQL" too.
+        if label.lower() not in skip and not ruled_out & {label, *_strong_labels(label.lower())}:
             skip.add(label.lower())
             out.append(label)
     return out[:limit]
@@ -225,7 +230,7 @@ def topics_in_title(title: str, limit: int = 3) -> list[str]:
     """Curated topics an article title names. Used in place of word pairs cut
     from the title ("engineers need"), which are not interests."""
     low = " ".join((title or "").lower().split())
-    words = set(_WORD.findall(low))
+    words = {word.rstrip(".-/") for word in _WORD.findall(low)}
     found = []
     for topic in _topics():
         hit = any(

@@ -37,6 +37,7 @@ export function OnboardingWizard({ onDone }: { onDone?: () => void } = {}) {
   const [importedCount, setImportedCount] = useState(0);
   const [interestText, setInterestText] = useState("");
   const [topics, setTopics] = useState<string[]>([]);
+  const [topicDraft, setTopicDraft] = useState("");
   const [suggestions, setSuggestions] = useState<string[]>([]);
   const [expanding, setExpanding] = useState(false);
   const [sourceUrl, setSourceUrl] = useState("");
@@ -216,7 +217,7 @@ export function OnboardingWizard({ onDone }: { onDone?: () => void } = {}) {
               </p>
             )}
           </div>
-          <TopicInput onAdd={addTopics} />
+          <TopicInput value={topicDraft} onChange={setTopicDraft} onAdd={addTopics} />
           {offered.length > 0 && (
             <div className="mt-6">
               <p className="mb-2 text-sm text-[var(--text-tertiary)]">Related, if you want them:</p>

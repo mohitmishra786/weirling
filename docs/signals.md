@@ -56,7 +56,8 @@ Scores order the items; these steps decide which ones are placed.
 - **Discovery** looks near each interest separately, in feeds other readers
   follow and in the discovery pool.
 
-Topics you type are kept as you wrote them. Related ones are only offered. An
+Topics you type are kept as you wrote them, except that a single known word
+becomes its usual name ("postgres" is stored as "PostgreSQL"). Related ones are only offered. An
 article teaches Weirling a new topic only when a model summarised it or its
 title names a known topic.
 

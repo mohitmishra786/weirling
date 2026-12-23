@@ -68,6 +68,21 @@ describe("Interest map (#179)", () => {
     ]);
   });
 
+  it("keeps saved topics and returns the rest to the box when adding fails", async () => {
+    api.feedback.adjustInterests.mockClear();
+    api.feedback.adjustInterests.mockResolvedValueOnce({}).mockRejectedValueOnce(new Error("Offline"));
+    render(<InterestMap />);
+    const input = await screen.findByLabelText("Add topics");
+    await userEvent.click(input);
+    await userEvent.paste("Linkers, JEPA, ELF");
+    expect(await screen.findByRole("status")).toHaveTextContent("Offline");
+    expect(screen.getByLabelText("Add topics")).toHaveValue("JEPA, ELF");
+    await userEvent.type(screen.getByLabelText("Add topics"), "{Enter}");
+    expect(api.feedback.adjustInterests.mock.calls.map((c: unknown[]) => c[0])).toEqual([
+      "Linkers", "JEPA", "JEPA", "ELF",
+    ]);
+  });
+
   it("offers boost, mute, remove, rename and merge for a topic", async () => {
     render(<InterestMap />);
     let panel = await select("rust");

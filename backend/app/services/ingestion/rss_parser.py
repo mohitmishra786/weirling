@@ -26,6 +26,14 @@ _FEED_HEADERS = {
 logger = get_logger(__name__)
 
 
+def _join(base: str, link: str) -> str | None:
+    """`link` against `base`; None when it is malformed ("http://[")."""
+    try:
+        return urljoin(base, link)
+    except ValueError:
+        return None
+
+
 @dataclass
 class FeedFetchResult:
     """One conditional fetch. `not_modified` means HTTP 304: do not parse or ingest."""
@@ -228,14 +236,16 @@ def _transcript_url(entry, feed=None) -> str | None:
 def _items_from_feed(feed, source_url: str, raw_xml: str | None = None) -> list[RawContentItem]:
     from_xml = _transcript_urls_from_xml(raw_xml) if raw_xml else []
     items: list[RawContentItem] = []
-    base = urljoin(source_url, getattr(feed.feed, "link", None) or "")
+    base = _join(source_url, getattr(feed.feed, "link", None) or "") or source_url
     for index, entry in enumerate(feed.entries):
         link = getattr(entry, "link", None)
         title = getattr(entry, "title", "Untitled")
         if not link:
             continue
         # Some generators write links relative to the site ("/post/").
-        link = urljoin(base, link)
+        link = _join(base, link)
+        if not link:
+            continue
         text = _extract_text(entry)
         # Hacker News / Lobsters entries hold only link metadata, not the
         # article: keep a clean pointer to the discussion instead of markup.

@@ -103,7 +103,11 @@ class SectionBuilder:
 
         # Discovery section first (serendipity candidates)
         for item, prs, breakdown in ranked_items:
-            if self.is_discovery_eligible(item, breakdown) and item.id not in used_ids:
+            if (
+                self.is_discovery_eligible(item, breakdown)
+                and item.id not in used_ids
+                and _check_saturation(item)
+            ):
                 if sections["discovery"].add(item, prs, breakdown):
                     used_ids.add(item.id)
                     _update_topics(item)

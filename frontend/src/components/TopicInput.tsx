@@ -1,12 +1,19 @@
 "use client";
-import { type ClipboardEvent, useState } from "react";
+import type { ClipboardEvent } from "react";
 import { splitTopics } from "../lib/topics";
 
 /** Adds one topic or many: a comma, semicolon or Enter finishes a topic, and a
- *  pasted list becomes one topic per entry. */
-export function TopicInput({ onAdd }: { onAdd: (topics: string[]) => void }) {
-  const [value, setValue] = useState("");
-
+ *  pasted list becomes one topic per entry. The parent keeps the unfinished
+ *  text, so it survives a change of screen. */
+export function TopicInput({
+  value,
+  onChange: setValue,
+  onAdd,
+}: {
+  value: string;
+  onChange: (value: string) => void;
+  onAdd: (topics: string[]) => void;
+}) {
   const add = (text: string) => {
     const topics = splitTopics(text);
     if (topics.length) onAdd(topics);
@@ -22,7 +29,9 @@ export function TopicInput({ onAdd }: { onAdd: (topics: string[]) => void }) {
     const text = e.clipboardData.getData("text");
     if (!/[,;\n]/.test(text)) return;
     e.preventDefault();
-    add(value + text);
+    const { selectionStart, selectionEnd } = e.currentTarget;
+    const start = selectionStart ?? value.length;
+    add(value.slice(0, start) + text + value.slice(selectionEnd ?? start));
     setValue("");
   };
 

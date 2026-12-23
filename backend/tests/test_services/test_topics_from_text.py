@@ -58,8 +58,10 @@ def test_related_topics_are_suggested_not_added():
 
 def test_suggestions_leave_out_what_the_reader_ruled_out():
     text = "Compilers. Not interested in crypto."
-    offered = suggested_topics(text, ["Compilers"], extra=["Cryptocurrency", "LLVM", "compilers"])
+    offered = suggested_topics(text, ["Compilers"], extra=["LLVM", "compilers"])
     assert "LLVM" in offered
+    text = "Compilers. Not interested in PostgreSQL."
+    assert "postgres" not in suggested_topics(text, ["Compilers"], extra=["postgres"])
     assert "compilers" not in offered
 
 
@@ -87,3 +89,12 @@ def test_descriptions_give_the_topics_they_name():
     assert "Compilers" in topics
     assert topics_from_text("I want to learn about consensus")[0] == "Consensus algorithms"
     assert "Web performance" not in topics_from_text("performance")
+
+
+def test_learning_is_part_of_a_topic_but_not_one_alone():
+    assert topics_from_text("Reinforcement learning, Rust") == ["Reinforcement learning", "Rust"]
+    assert "Finding" not in topics_from_text("finding and exploiting bugs")
+
+
+def test_a_title_may_end_in_a_full_stop():
+    assert topics_in_title("Rust.") == ["Rust"]

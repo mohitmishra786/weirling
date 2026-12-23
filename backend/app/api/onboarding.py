@@ -120,6 +120,7 @@ async def rate_calibration_item(
     from app.models.content import ContentItem, UserContentInteraction
     from app.models.interest_graph import InterestNode
     from app.services.cold_start.taxonomy import interest_topics
+    from app.services.interest_graph.updater import _update_source_trust
 
     if body.rating not in (1, -1):
         raise HTTPException(
@@ -187,7 +188,10 @@ async def rate_calibration_item(
         session.add(interaction)
     interaction.explicit_rating = body.rating
     # The topics above already carry this rating; a later read adds only the change.
-    interaction.graph_signal_applied = 1.0 if body.rating == 1 else -0.8
+    signal = 1.0 if body.rating == 1 else -0.8
+    before = interaction.graph_signal_applied
+    await _update_source_trust(interaction, item, signal - (before or 0.0), before is None, session)
+    interaction.graph_signal_applied = signal
 
     await session.flush()
     return {"status": "ok", "clusters_updated": updated, "clusters_created": created}

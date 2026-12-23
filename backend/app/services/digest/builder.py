@@ -67,6 +67,7 @@ async def _select_serendipity_candidates(
                 )
             ),
         ),
+        _recent_enough(),
     ]
     if source_ids or feed_ids:
         from app.services.feed_identity import outside_user_feeds
@@ -132,7 +133,7 @@ async def _select_serendipity_candidates(
             .order_by((near.c.distance + near.c.feed_distance).asc(), ContentItem.id)
             .limit(count)
         )
-        candidates = list(result.scalars().all())
+        candidates = [item for item in result.scalars().all() if not is_promotion(item)]
         if candidates:
             return candidates
         # No adjacent items in-window — fall through to the recency fallback.
@@ -143,7 +144,7 @@ async def _select_serendipity_candidates(
         .order_by(ContentItem.fetched_at.desc())
         .limit(count)
     )
-    return list(result.scalars().all())
+    return [item for item in result.scalars().all() if not is_promotion(item)]
 
 
 # Quiet day (#142): when the user's feeds produced nothing new in the window,
@@ -222,15 +223,20 @@ def calibrate_relevance(ranked: list[tuple]) -> tuple[list[tuple], list[tuple]]:
     low, spread = min(combined), max(combined) - min(combined)
     cutoff = _two_group_cutoff(combined) if len(combined) >= MIN_POOL_TO_SPLIT else low
 
+    # The same for every row; read off one that has a match to divide by.
+    weight = next(
+        (r[2]["contributions"]["semantic"] / r[2]["semantic"] for r in known if r[2]["semantic"]),
+        0.0,
+    )
     kept = []
     for (item, prs, breakdown), value in zip(known, combined, strict=True):
         if value < cutoff:
             continue
         parts = dict(breakdown["contributions"])
-        before, raw = parts["semantic"], breakdown["semantic"]
-        if spread > 1e-9 and raw > 0:
+        before = parts["semantic"]
+        if spread > 1e-9:
             scaled = (value - low) / spread
-            parts["semantic"] = before / raw * scaled
+            parts["semantic"] = weight * scaled
             prs = min(1.0, max(0.0, prs + parts["semantic"] - before))
             breakdown = {**breakdown, "semantic": round(scaled, 6), "contributions": parts}
         kept.append((item, prs, breakdown))
@@ -413,8 +419,9 @@ async def build_digest(user: User, session: AsyncSession) -> Digest:
 
     from app.services.ingestion.backfill import cap_per_source
 
-    async def unread_recent() -> list[ContentItem]:
+    async def unread_recent(seen: set) -> list[ContentItem]:
         rows = await _quiet_day_fallback(user, source_ids, feed_ids, session)
+        rows = [item for item in rows if item.id not in seen]
         if wanted_langs:
             rows = [
                 item
@@ -425,15 +432,14 @@ async def build_digest(user: User, session: AsyncSession) -> Digest:
 
     fallback_labels: dict[uuid.UUID, str] = {}
     if not content_items and (source_ids or feed_ids):
-        content_items = await unread_recent()
+        content_items = await unread_recent(set())
         fallback_labels = {item.id: QUIET_FALLBACK_LABEL for item in content_items}
         if content_items:
             logger.info(f"Quiet day for {user.id}: {len(content_items)} catch-up items")
     elif (source_ids or feed_ids) and await _has_interests(user, session):
         # Good unread items compete with today's: a day's new posts alone rarely
         # hold enough that a reader with specific interests wants.
-        seen = {item.id for item in content_items}
-        older = [item for item in await unread_recent() if item.id not in seen]
+        older = await unread_recent({item.id for item in content_items})
         fallback_labels = {item.id: CATCH_UP_LABEL for item in older}
         content_items = [*content_items, *older]
 
@@ -506,6 +512,7 @@ async def build_digest(user: User, session: AsyncSession) -> Digest:
     for item in serendipity_items:
         if item.id not in ranked_ids and item.id not in judged_off_topic:
             ranked.append((item, 0.0, {"_serendipity_candidate": True}))
+    ranked = cap_per_source(ranked, per_feed)
 
     # Build sections
     builder = SectionBuilder(
