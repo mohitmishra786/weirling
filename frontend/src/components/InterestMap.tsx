@@ -1,6 +1,8 @@
 "use client";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api } from "../lib/api";
+import { mergeTopics } from "../lib/topics";
+import { TopicInput } from "./TopicInput";
 import { ForceGraph, type ForceGraphHandle } from "./graph/ForceGraph";
 import type { InterestGraph, InterestGraphNode } from "../lib/types";
 
@@ -33,6 +35,9 @@ export function InterestMap() {
   const [rename, setRename] = useState("");
   const [mergeInto, setMergeInto] = useState("");
   const [note, setNote] = useState("");
+  const [draft, setDraft] = useState("");
+  // Topics sent but not in the loaded graph yet: adding one twice would boost it.
+  const adding = useRef<string[]>([]);
   const graphRef = useRef<ForceGraphHandle | null>(null);
   const panelRef = useRef<HTMLDivElement | null>(null);
   // Below the two-column layout the edit panel sits under the graph: bring it
@@ -82,6 +87,30 @@ export function InterestMap() {
   const mute = (l: string, days: number) =>
     act(l, () => api.feedback.adjustInterests(l, "suppress", days), `Muted “${l}” for ${days} days.`);
   const remove = (l: string) => act(l, () => api.feedback.adjustInterests(l, "remove"), `Removed “${l}”.`);
+  const addTopics = (added: string[]) => {
+    const known = [...(graph?.nodes ?? []).map((n) => n.label), ...adding.current];
+    const fresh = mergeTopics(known, added).slice(known.length);
+    if (!fresh.length) return setNote("You already have those topics.");
+    adding.current = [...adding.current, ...fresh];
+    return act(
+      fresh.join(", "),
+      async () => {
+        for (const [i, topic] of fresh.entries()) {
+          try {
+            await api.feedback.adjustInterests(topic, "boost");
+          } catch (e) {
+            // Keep what was saved, and put the rest back in the box to retry.
+            const rest = fresh.slice(i);
+            adding.current = adding.current.filter((t) => !rest.includes(t));
+            setDraft(rest.join(", "));
+            load();
+            throw e;
+          }
+        }
+      },
+      `Added ${fresh.map((t) => `“${t}”`).join(", ")}.`,
+    );
+  };
   const doRename = (l: string, to: string) =>
     to.trim() && to.trim() !== l
       ? act(l, () => api.feedback.renameInterest(l, to.trim()), `Renamed “${l}” to “${to.trim()}”.`)
@@ -100,9 +129,11 @@ export function InterestMap() {
   if (!graph) return <div className="skeleton h-[460px] rounded-xl" aria-busy="true" aria-label="Loading your interests" />;
   if (graph.nodes.length === 0)
     return (
-      <p className="card p-4 text-sm text-[var(--text-secondary)]">
-        No interests yet. They appear as you read and rate articles.
-      </p>
+      <div className="card space-y-3 p-4 text-sm text-[var(--text-secondary)]">
+        <p>No interests yet. Add some, or let them appear as you read and rate articles.</p>
+        <TopicInput value={draft} onChange={setDraft} onAdd={(t) => void addTopics(t)} />
+        {note && <p role="status">{note}</p>}
+      </div>
     );
 
   const current = graph.nodes.find((n) => n.label === selected) ?? null;
@@ -152,6 +183,9 @@ export function InterestMap() {
       </div>
 
       <aside className="min-w-0 text-sm">
+        <div className="mb-4">
+          <TopicInput value={draft} onChange={setDraft} onAdd={(t) => void addTopics(t)} />
+        </div>
         {note && (
           <p role="status" className="mb-3 text-[var(--text-secondary)]">
             {note}

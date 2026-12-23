@@ -54,4 +54,5 @@ async def test_expand_endpoint_without_an_llm_key(client, monkeypatch):
             headers=headers,
         )
     topics = resp.json()["topics"]
-    assert len(topics) >= 6 and "PostgreSQL" in topics and "Self-hosting" in topics
+    assert topics == ["Rust", "Postgres internals", "Self-hosting"]
+    assert resp.json()["suggestions"]

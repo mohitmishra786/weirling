@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import hashlib
 import math
+import re
 import uuid
 from datetime import UTC, datetime, timedelta
 
@@ -11,6 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.config import get_settings
 from app.models.content import ContentItem, UserContentInteraction
 from app.models.digest import Digest, DigestFeedbackPrompt, DigestImpression, DigestItem
+from app.models.source import Source
 from app.models.user import User
 from app.services.digest.sections import SectionBuilder
 from app.services.ranking.engine import rank_content_for_user
@@ -23,10 +25,12 @@ NEW_USER_THRESHOLD_DAYS = 14  # Use collaborative warmup for users younger than 
 # Serendipity ("discovery") candidates should be interest-*adjacent* — near the
 # edges of the user's interest clusters — not merely recent items from strangers'
 # sources (audit 04-1). In pgvector cosine-distance terms (1 - cosine_similarity),
-# we take items whose distance to the user's interest vector falls in a band that
+# we take items whose distance to the user's closest interest falls in a band that
 # is related but outside the already-core region.
 SERENDIPITY_MIN_DISTANCE = 0.35  # closer than this ≈ already core interest
 SERENDIPITY_MAX_DISTANCE = 0.75  # farther than this ≈ unrelated noise
+# Strongest interests discovery looks around (one distance each in the query).
+DISCOVERY_INTERESTS = 30
 
 
 async def _select_serendipity_candidates(
@@ -40,18 +44,30 @@ async def _select_serendipity_candidates(
 ) -> list[ContentItem]:
     """Pick discovery candidates adjacent to the user's interests.
 
-    Uses the user's aggregated interest vector and pgvector cosine distance to
-    surface content near — but outside — their established clusters. Falls back
-    to recent public content when the user has no interest vector yet (brand-new
-    users), preserving day-1 behaviour.
+    Compares each item with every interest separately and keeps the closest
+    match. The average of several interests lies between them, near none, and
+    picked items related to nothing the reader follows. Falls back to recent
+    public content for a user with no interests yet (brand-new users).
     """
-    from app.services.interest_graph.graph import InterestGraphManager
+    from app.models.interest_graph import InterestNode
     from app.services.takedown import not_blocked_filter
 
     base_filters = [
         ContentItem.fetched_at >= cutoff,
         ContentItem.owner_user_id.is_(None),  # never surface others' private content
         not_blocked_filter(),
+        # A feed its last reader dropped is no recommendation.
+        or_(
+            ContentItem.origin == "discovery",
+            ContentItem.feed_id.is_(None),
+            ContentItem.feed_id.in_(
+                select(Source.feed_id).where(
+                    Source.feed_id.isnot(None),
+                    Source.is_active.is_(True),
+                )
+            ),
+        ),
+        _recent_enough(),
     ]
     if source_ids or feed_ids:
         from app.services.feed_identity import outside_user_feeds
@@ -64,10 +80,28 @@ async def _select_serendipity_candidates(
         model=get_settings().embedding_model,
         cutover=get_settings().embedding_cutover_enabled,
     )
-    interest_vec = await InterestGraphManager().build_user_interest_vector(user.id, session)
-    if interest_vec is not None:
-        vec = interest_vec.tolist()
-        distance = ContentItem.embedding.cosine_distance(vec)
+    from app.services.embeddings.registry import same_model
+    from app.services.ranking.ranker import REMOVED_WEIGHT
+
+    now = datetime.now(UTC)
+    nodes = await session.execute(
+        select(InterestNode)
+        .where(
+            InterestNode.user_id == user.id,
+            InterestNode.weight > REMOVED_WEIGHT,
+            InterestNode.topic_embedding.isnot(None),
+            or_(InterestNode.suppressed_until.is_(None), InterestNode.suppressed_until <= now),
+        )
+        .order_by(InterestNode.weight.desc())
+        .limit(DISCOVERY_INTERESTS)
+    )
+    vectors = [
+        node.topic_embedding
+        for node in nodes.scalars()
+        if same_model(node.embedding_model, None, active)
+    ]
+    if vectors:
+        distance = func.least(*(ContentItem.embedding.cosine_distance(v) for v in vectors))
         model_cond = (
             or_(
                 ContentItem.embedding_model == active.name,
@@ -80,19 +114,26 @@ async def _select_serendipity_candidates(
                 ContentItem.embedding_model.is_(None),
             )
         )
+        # The feed's average counts as much as the item: one word in common
+        # ("school vulnerability") is weak evidence from a feed about other things.
+        feed = func.coalesce(ContentItem.feed_id, ContentItem.source_id, ContentItem.id)
+        near = (
+            select(
+                ContentItem.id,
+                distance.label("distance"),
+                func.avg(distance).over(partition_by=feed).label("feed_distance"),
+            )
+            .where(*base_filters, ContentItem.embedding.isnot(None), model_cond)
+            .subquery()
+        )
         result = await session.execute(
             select(ContentItem)
-            .where(
-                *base_filters,
-                ContentItem.embedding.isnot(None),
-                model_cond,
-                distance >= SERENDIPITY_MIN_DISTANCE,
-                distance <= SERENDIPITY_MAX_DISTANCE,
-            )
-            .order_by(distance.asc())  # closest within the adjacent band first
+            .join(near, near.c.id == ContentItem.id)
+            .where(near.c.distance.between(SERENDIPITY_MIN_DISTANCE, SERENDIPITY_MAX_DISTANCE))
+            .order_by((near.c.distance + near.c.feed_distance).asc(), ContentItem.id)
             .limit(count)
         )
-        candidates = list(result.scalars().all())
+        candidates = [item for item in result.scalars().all() if not is_promotion(item)]
         if candidates:
             return candidates
         # No adjacent items in-window — fall through to the recency fallback.
@@ -103,13 +144,143 @@ async def _select_serendipity_candidates(
         .order_by(ContentItem.fetched_at.desc())
         .limit(count)
     )
-    return list(result.scalars().all())
+    return [item for item in result.scalars().all() if not is_promotion(item)]
 
 
 # Quiet day (#142): when the user's feeds produced nothing new in the window,
 # catch up on unread items from their own feeds instead of an empty digest.
 QUIET_FALLBACK_WINDOW = timedelta(days=14)
 QUIET_FALLBACK_LABEL = "Your sources were quiet: catching up from the last two weeks"
+CATCH_UP_LABEL = "Unread from the last two weeks"
+# Newest items per feed that compete; DIGEST_PER_SOURCE_CAP limits how many are placed.
+CANDIDATES_PER_FEED = 10
+
+# Sales and event reminders some feeds mix in with their articles.
+_PROMOTION = re.compile(
+    r"\b\d{1,2}% (?:off|discount)\b"
+    r"|\b(?:black friday|cyber monday|holiday|flash|year[- ]end) (?:sale|deal|offer|discount)s?\b"
+    r"|\bearly[- ]bird (?:pricing|price|ticket|discount|offer)s?\b"
+    r"|\blast chance to (?:register|enroll|enrol|join|save|buy|sign up)\b"
+    r"|\b(?:sale|offer|discount|enrollment) (?:ends|closes)\b"
+    r"|\b(?:promo|coupon|discount) code\b",
+    re.IGNORECASE,
+)
+
+
+def is_promotion(item: ContentItem) -> bool:
+    return bool(_PROMOTION.search(item.title or ""))
+
+
+def _dated():
+    """When an item came out; feeds without dates fall back to when we saw it."""
+    return func.coalesce(ContentItem.published_at, ContentItem.fetched_at)
+
+
+def _recent_enough():
+    """Published lately, even if only just fetched: a new feed brings its archive."""
+    return _dated() >= datetime.now(UTC) - QUIET_FALLBACK_WINDOW
+
+
+def calibrate_relevance(ranked: list[tuple]) -> tuple[list[tuple], list[tuple]]:
+    """Judge every item against the reader's own pool, not a fixed similarity.
+
+    Returns (rows that stand out as relevant, rows with no embedding to judge by),
+    both best first. Rows are unchanged for a reader without interests.
+
+    Raw cosines between a short topic name and an article sit in a narrow band
+    that depends on the topic and the feed mix, so an absolute cutoff is wrong
+    for most readers, and freshness outweighed the match. Instead:
+
+    - an item's relevance averages its own match with its feed's usual match (a
+      storage engineer's vaguely titled post is still likely to be on topic);
+    - relevance is stretched over the pool before it enters the score;
+    - in a pool large enough to show two groups, the weaker one is left out.
+    """
+    known: list[tuple] = []
+    unknown: list[tuple] = []
+    for row in ranked:
+        judged = "semantic" in row[2] and "semantic" not in row[2].get("no_data", ())
+        (known if judged else unknown).append(row)
+    if not known:
+        return ranked, []
+    own = [float(row[2]["semantic"]) for row in known]
+    mean = sum(own) / len(own)
+    totals: dict = {}
+    for row, value in zip(known, own, strict=True):
+        if row[2].get("_serendipity_candidate"):
+            continue  # picked for being close, so they say nothing about their feed
+        total, count = totals.get(_feed_of(row[0]), (0.0, 0))
+        totals[_feed_of(row[0])] = (total + value, count + 1)
+    combined = []
+    for row, value in zip(known, own, strict=True):
+        if row[2].get("_serendipity_candidate"):
+            combined.append((value + mean) / 2)
+            continue
+        total, count = totals[_feed_of(row[0])]
+        # The feed's other items, pulled to the pool mean when there are few.
+        feed = (total - value + FEED_PRIOR * mean) / (count - 1 + FEED_PRIOR)
+        combined.append((value + feed) / 2)
+    low, spread = min(combined), max(combined) - min(combined)
+    cutoff = _two_group_cutoff(combined) if len(combined) >= MIN_POOL_TO_SPLIT else low
+
+    # The same for every row; read off one that has a match to divide by.
+    weight = next(
+        (r[2]["contributions"]["semantic"] / r[2]["semantic"] for r in known if r[2]["semantic"]),
+        0.0,
+    )
+    kept = []
+    for (item, prs, breakdown), value in zip(known, combined, strict=True):
+        if value < cutoff:
+            continue
+        parts = dict(breakdown["contributions"])
+        before = parts["semantic"]
+        if spread > 1e-9:
+            scaled = (value - low) / spread
+            parts["semantic"] = weight * scaled
+            prs = min(1.0, max(0.0, prs + parts["semantic"] - before))
+            breakdown = {**breakdown, "semantic": round(scaled, 6), "contributions": parts}
+        kept.append((item, prs, breakdown))
+    kept.sort(key=lambda row: row[1], reverse=True)
+    return kept, unknown
+
+
+# How many average items a feed's own record is weighed against.
+FEED_PRIOR = 3
+# Below this, a pool is too small to tell a relevant group from the rest.
+MIN_POOL_TO_SPLIT = 30
+
+
+def _feed_of(item: ContentItem):
+    return item.feed_id or item.source_id or item.id
+
+
+def _two_group_cutoff(values: list[float]) -> float:
+    """Otsu's method: the split that best separates the values into two groups."""
+    ordered = sorted(values)
+    total, left, best, cutoff = sum(ordered), 0.0, -1.0, ordered[0]
+    for i in range(1, len(ordered)):
+        left += ordered[i - 1]
+        gap = left / i - (total - left) / (len(ordered) - i)
+        between = i * (len(ordered) - i) * gap * gap
+        if between > best:
+            best, cutoff = between, ordered[i]
+    return cutoff
+
+
+async def _has_interests(user: User, session: AsyncSession) -> bool:
+    from app.models.interest_graph import InterestNode
+    from app.services.ranking.ranker import REMOVED_WEIGHT
+
+    found = await session.execute(
+        select(InterestNode.id)
+        .where(
+            InterestNode.user_id == user.id,
+            InterestNode.weight > REMOVED_WEIGHT,
+            InterestNode.topic_embedding.isnot(None),
+        )
+        .limit(1)
+    )
+    return found.first() is not None
 
 
 async def _quiet_day_fallback(
@@ -138,32 +309,34 @@ async def _quiet_day_fallback(
             not_blocked_filter(),
             ContentItem.id.notin_(already_digested),
             ContentItem.id.notin_(opened),
+            _recent_enough(),
         )
-        .order_by(ContentItem.fetched_at.desc())
-        .limit(120)
+        .order_by(_dated().desc(), ContentItem.id)
+        .limit(get_settings().digest_candidate_limit)
     )
-    return [item for item in result.scalars().all() if item.rankable]
+    return [item for item in result.scalars().all() if item.rankable and not is_promotion(item)]
 
 
 async def _candidates(
     user: User, source_ids: list, feed_ids: list, cutoff: datetime, session: AsyncSession
 ) -> list[ContentItem]:
     """The items a digest build ranks (#313): the newest rankable items in the
-    window, at most DIGEST_PER_SOURCE_CAP per feed, up to DIGEST_CANDIDATE_LIMIT,
-    newest first. Without an ORDER BY the old LIMIT 200 handed the ranker an
+    window, at most CANDIDATES_PER_FEED per feed, up to
+    DIGEST_CANDIDATE_LIMIT, newest first by publication date. Fetch time ties for
+    every item of a new feed, so ordering by it picked from the archive at random. Without an ORDER BY the old LIMIT 200 handed the ranker an
     arbitrary subset, and every feed past it never competed."""
     from app.services.feed_identity import from_user_feeds, visible_item_filter
     from app.services.takedown import not_blocked_filter
 
     settings_ = get_settings()
-    cap = settings_.digest_per_source_cap
+    cap = CANDIDATES_PER_FEED
     newest_per_feed = (
         select(
             ContentItem.id,
             func.row_number()
             .over(
                 partition_by=func.coalesce(ContentItem.feed_id, ContentItem.source_id),
-                order_by=ContentItem.fetched_at.desc(),
+                order_by=(_dated().desc(), ContentItem.id),
             )
             .label("rn"),
         )
@@ -173,6 +346,7 @@ async def _candidates(
             visible_item_filter(user.id),
             not_blocked_filter(),
             ContentItem.rankable.is_(True),
+            _recent_enough(),
         )
         .subquery()
     )
@@ -180,10 +354,10 @@ async def _candidates(
         select(ContentItem)
         .join(newest_per_feed, newest_per_feed.c.id == ContentItem.id)
         .where(newest_per_feed.c.rn <= cap if cap > 0 else true())
-        .order_by(ContentItem.fetched_at.desc(), ContentItem.id)
+        .order_by(_dated().desc(), ContentItem.id)
         .limit(settings_.digest_candidate_limit)
     )
-    return list(result.scalars().all())
+    return [item for item in result.scalars().all() if not is_promotion(item)]
 
 
 async def summarize_placed(
@@ -245,21 +419,29 @@ async def build_digest(user: User, session: AsyncSession) -> Digest:
 
     from app.services.ingestion.backfill import cap_per_source
 
-    content_items = cap_per_source(content_items, get_settings().digest_per_source_cap)
-
-    quiet_fallback_ids: set = set()
-    if not content_items and (source_ids or feed_ids):
-        fallback = await _quiet_day_fallback(user, source_ids, feed_ids, session)
+    async def unread_recent(seen: set) -> list[ContentItem]:
+        rows = await _quiet_day_fallback(user, source_ids, feed_ids, session)
+        rows = [item for item in rows if item.id not in seen]
         if wanted_langs:
-            fallback = [
+            rows = [
                 item
-                for item in fallback
+                for item in rows
                 if item.language is None or str(item.language).lower() in wanted_langs
             ]
-        content_items = cap_per_source(fallback, get_settings().digest_per_source_cap)
-        quiet_fallback_ids = {item.id for item in content_items}
+        return cap_per_source(rows, CANDIDATES_PER_FEED)
+
+    fallback_labels: dict[uuid.UUID, str] = {}
+    if not content_items and (source_ids or feed_ids):
+        content_items = await unread_recent(set())
+        fallback_labels = {item.id: QUIET_FALLBACK_LABEL for item in content_items}
         if content_items:
             logger.info(f"Quiet day for {user.id}: {len(content_items)} catch-up items")
+    elif (source_ids or feed_ids) and await _has_interests(user, session):
+        # Good unread items compete with today's: a day's new posts alone rarely
+        # hold enough that a reader with specific interests wants.
+        older = await unread_recent({item.id for item in content_items})
+        fallback_labels = {item.id: CATCH_UP_LABEL for item in older}
+        content_items = [*content_items, *older]
 
     # Serendipity candidates: interest-adjacent discovery, not recent-random.
     serendipity_count = max(5, math.ceil(len(content_items) * 0.10))
@@ -300,9 +482,22 @@ async def build_digest(user: User, session: AsyncSession) -> Digest:
         all_items, session, briefing=pro_features(user)
     )
 
-    # Rank all items
+    # Rank everything first and limit each feed afterwards: capping before
+    # ranking kept a feed's newest items, not its best.
     limit = max(user.digest_max_items * 3, 60)
-    ranked = await rank_content_for_user(user, all_items, session, limit=limit)
+    per_feed = get_settings().digest_per_source_cap
+    serendipity_ids = {item.id for item in serendipity_items}
+    everything = await rank_content_for_user(user, all_items, session, limit=len(all_items))
+    for item, _prs, breakdown in everything:
+        if item.id in serendipity_ids:
+            breakdown["_serendipity_candidate"] = True
+    matched, unknown = calibrate_relevance(everything)
+    judged_off_topic = {r[0].id for r in everything} - {r[0].id for r in [*matched, *unknown]}
+    ranked = cap_per_source(matched, per_feed)
+    if len(ranked) < user.digest_max_items:
+        # Not embedded yet, so relevance is unknown: only to fill a short digest.
+        ranked = cap_per_source([*ranked, *unknown], per_feed)
+    ranked = ranked[:limit]
     ranked = diversify_ranked(ranked)
     if get_settings().ranking_interleaving:
         from random import Random
@@ -313,14 +508,11 @@ async def build_digest(user: User, session: AsyncSession) -> Digest:
 
     # The serendipity picks ARE the discovery section candidates (A6):
     # label them explicitly and make sure they survived the rank cutoff.
-    serendipity_ids = {item.id for item in serendipity_items}
     ranked_ids = {item.id for item, _, _ in ranked}
-    for item, _prs, breakdown in ranked:
-        if item.id in serendipity_ids:
-            breakdown["_serendipity_candidate"] = True
     for item in serendipity_items:
-        if item.id not in ranked_ids:
+        if item.id not in ranked_ids and item.id not in judged_off_topic:
             ranked.append((item, 0.0, {"_serendipity_candidate": True}))
+    ranked = cap_per_source(ranked, per_feed)
 
     # Build sections
     builder = SectionBuilder(
@@ -393,8 +585,8 @@ async def build_digest(user: User, session: AsyncSession) -> Digest:
             clean_breakdown = {k: v for k, v in breakdown.items() if not k.startswith("_")}
             if getattr(item, "discovered_via", None):
                 clean_breakdown["discovered_via"] = item.discovered_via
-            if item.id in quiet_fallback_ids:
-                clean_breakdown["fallback_reason"] = QUIET_FALLBACK_LABEL
+            if item.id in fallback_labels:
+                clean_breakdown["fallback_reason"] = fallback_labels[item.id]
             numeric = {
                 key: float(value)
                 for key, value in clean_breakdown.items()
@@ -452,6 +644,10 @@ def diversify_ranked(ranked: list[tuple]) -> list[tuple]:
     (cosine >= 0.92) that story clustering missed, and caps any one topic at
     30% of the candidates. No "novelty share" swap-ins here: exploration
     slots already do that, with logged propensities.
+
+    Scores are stretched to 0-1 first. Raw scores differ by about 0.1 while
+    similarities differ by about 0.6, so unscaled the variety term decided the
+    order and preferred whatever was least like the reader's interests.
     """
     import numpy as np
 
@@ -464,9 +660,11 @@ def diversify_ranked(ranked: list[tuple]) -> list[tuple]:
         raw = getattr(item, "embedding", None)
         vec = None if raw is None else np.asarray(raw, dtype=np.float32)
         vectors.append(vec if vec is not None and float(np.linalg.norm(vec)) > 1e-8 else None)
+    scores = [float(prs) for _, prs, _ in ranked]
+    low, spread = min(scores), max(scores) - min(scores)
     return diversify(
         ranked,
-        scores=[float(prs) for _, prs, _ in ranked],
+        scores=[(score - low) / spread if spread > 1e-9 else 1.0 for score in scores],
         vectors=vectors,
         clusters=[(item.topic_clusters or [None])[0] for item, _, _ in ranked],
         lam=0.7,

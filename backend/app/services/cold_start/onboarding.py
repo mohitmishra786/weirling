@@ -9,6 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.config import get_settings
 from app.models.source import Source
 from app.models.user import User
+from app.services.cold_start.taxonomy import MAX_TOPICS
 from app.services.interest_graph.graph import InterestGraphManager
 from app.services.summarization.groq_client import LLMSummarizer
 from app.utils.embeddings import get_embedding_service
@@ -39,7 +40,7 @@ async def process_onboarding(
     # 1. Topics: the confirmed set from the expand/confirm step (CS-01) wins;
     #    otherwise extract from the interest text (LLM, then keyword fallback).
     if confirmed_topics:
-        topics = [t.strip() for t in confirmed_topics if t.strip()][:15]
+        topics = list(dict.fromkeys(t.strip() for t in confirmed_topics if t.strip()))[:MAX_TOPICS]
     else:
         summarizer = LLMSummarizer()
         topics = await summarizer.extract_topics(interest_text)
@@ -131,19 +132,10 @@ async def _drop_pack_name_interests(
 
 
 def _fallback_topic_extract(text: str) -> list[str]:
-    """Topics from interest text without an LLM: the curated taxonomy first
-    (#196), then any keyword phrases it did not recognise."""
-    from app.services.cold_start.taxonomy import MAX_TOPICS, expand
+    """Topics from interest text without an LLM: the reader's own phrases."""
+    from app.services.cold_start.taxonomy import topics_from_text
 
-    topics = expand(text)
-    known = {t.lower() for t in topics}
-    for phrase in _keyword_topics(text):
-        if len(topics) >= MAX_TOPICS:
-            break
-        if phrase not in known and not any(phrase in k or k in phrase for k in known):
-            topics.append(phrase)
-            known.add(phrase)
-    return topics
+    return topics_from_text(text) or _keyword_topics(text)
 
 
 def _keyword_topics(text: str) -> list[str]:

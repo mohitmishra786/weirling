@@ -60,6 +60,14 @@ async def sync_feeds(session: AsyncSession, *, user_id: uuid.UUID | None = None)
             )
             session.add(feed)
             await session.flush()
+        elif source.feed_url and not feed.feed_url:
+            # Stored earlier as a page to scrape; it is a feed after all.
+            feed.feed_url = source.feed_url
+            feed.source_type = "rss"
+            feed.initial_backfill_done = False
+            feed.is_active = True
+            feed.feed_status = "healthy"
+            feed.next_poll_at = None
         elif not feed.is_active and not reddit:
             # A dead feed someone subscribes to again gets a fresh chance.
             feed.is_active = True

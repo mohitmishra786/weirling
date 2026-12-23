@@ -566,7 +566,7 @@ export const api = {
 
   onboarding: {
     expandInterests: (interest_text: string) =>
-      request<{ topics: string[] }>('/onboarding/expand-interests', {
+      request<{ topics: string[]; suggestions?: string[] }>('/onboarding/expand-interests', {
         method: 'POST',
         body: JSON.stringify({ interest_text }),
       }),

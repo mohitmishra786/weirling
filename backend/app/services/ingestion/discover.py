@@ -330,6 +330,10 @@ async def discover_feed_candidates(
     if html is None:
         html = await getter(page_url) or ""
 
+    if _looks_like_feed(html):
+        # The address is the feed itself.
+        return [FeedCandidate(page_url, "link", _RANK["link"])]
+
     found: list[FeedCandidate] = []
     proposed = [*link_candidates(page_url, html), *platform_candidates(page_url, html)]
     found.extend(await _confirmed(proposed, getter))

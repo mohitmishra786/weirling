@@ -3,6 +3,7 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass
 from datetime import UTC, datetime
+from urllib.parse import urljoin
 
 import feedparser
 
@@ -23,6 +24,14 @@ _FEED_HEADERS = {
 }
 
 logger = get_logger(__name__)
+
+
+def _join(base: str, link: str) -> str | None:
+    """`link` against `base`; None when it is malformed ("http://[")."""
+    try:
+        return urljoin(base, link)
+    except ValueError:
+        return None
 
 
 @dataclass
@@ -227,9 +236,14 @@ def _transcript_url(entry, feed=None) -> str | None:
 def _items_from_feed(feed, source_url: str, raw_xml: str | None = None) -> list[RawContentItem]:
     from_xml = _transcript_urls_from_xml(raw_xml) if raw_xml else []
     items: list[RawContentItem] = []
+    base = _join(source_url, getattr(feed.feed, "link", None) or "") or source_url
     for index, entry in enumerate(feed.entries):
         link = getattr(entry, "link", None)
         title = getattr(entry, "title", "Untitled")
+        if not link:
+            continue
+        # Some generators write links relative to the site ("/post/").
+        link = _join(base, link)
         if not link:
             continue
         text = _extract_text(entry)

@@ -107,6 +107,8 @@ class Scored:
     why_topics: str | None = None
     topic: str | None = None
     vector: np.ndarray | None = None
+    # The interest it matched best; None without interests or an embedding.
+    interest: str | None = None
 
     def breakdown(self) -> dict:
         """Return rounded per-signal feature values, contributions, and explanation."""
@@ -116,6 +118,8 @@ class Scored:
         out["contributions"] = self.contributions
         out["no_data"] = self.no_data
         out["explanation"] = self.explanation
+        if self.interest:
+            out["_interest"] = self.interest
         if self.why_topics:
             out["why_topics"] = self.why_topics
         return out

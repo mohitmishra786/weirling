@@ -6,6 +6,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.content import ContentItem, UserContentInteraction
+from app.services.cold_start.taxonomy import interest_topics
 from app.services.interest_graph.graph import InterestGraphManager
 from app.utils.embeddings import get_embedding_service
 from app.utils.logging import get_logger
@@ -73,7 +74,7 @@ async def update_from_interaction(
     if not first_application and abs(delta) < 1e-9:
         return False
 
-    topic_clusters = content.topic_clusters or []
+    topic_clusters = interest_topics(content)
     if topic_clusters:
         embedding_service = get_embedding_service()
         topic_embeddings = await embedding_service.encode_batch_cached(topic_clusters)
