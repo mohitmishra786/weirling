@@ -22,7 +22,7 @@ export function InstallPrompt() {
 
   return (
     <div
-      className="fixed bottom-4 left-1/2 z-50 flex -translate-x-1/2 items-center gap-3 rounded-xl border border-prism-200 bg-white px-4 py-3 shadow-lg dark:bg-stone-900 dark:border-prism-800"
+      className="fixed bottom-24 left-1/2 z-50 flex w-max max-w-[calc(100vw-2rem)] -translate-x-1/2 lg:bottom-4 items-center gap-3 rounded-xl border border-prism-200 bg-white px-4 py-3 shadow-lg dark:bg-stone-900 dark:border-prism-800"
       role="complementary"
       aria-label="Install Weirling"
     >

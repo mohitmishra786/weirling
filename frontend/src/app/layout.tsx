@@ -102,6 +102,8 @@ export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
   maximumScale: 5,
+  // Lets the bottom bar reach the edge and pad itself on phones with a notch.
+  viewportFit: "cover",
 };
 
 // The CSP middleware sets a per-request nonce; the JSON-LD script must carry

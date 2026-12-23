@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
-import { Menu, X } from "lucide-react";
+import { Menu, Newspaper, Rows3, Search, Users, X } from "lucide-react";
 import { api, hasSession } from "../../lib/api";
 import { AccountNotices } from "../../components/AccountNotices";
 import { Logo } from "../../components/ui/Logo";
@@ -15,6 +15,13 @@ const NAV = [
   { href: "/search", label: "Search" },
   { href: "/interests", label: "Interests" },
   { href: "/preferences", label: "Preferences" },
+];
+// The pages used daily, one tap away at the bottom of a phone screen.
+const TABS = [
+  { href: "/digest", label: "Digest", icon: Newspaper },
+  { href: "/feed", label: "Feed", icon: Rows3 },
+  { href: "/creators", label: "Creators", icon: Users },
+  { href: "/search", label: "Search", icon: Search },
 ];
 // Instance pages, shown to the instance owner only.
 const OWNER_NAV = [{ href: "/admin/ingestion", label: "Ingestion" }];
@@ -49,6 +56,8 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
 
   if (!mounted) return null;
 
+  // The reader has its own controls at the bottom of the article.
+  const reading = pathname.startsWith("/read/");
   const items = [...NAV, ...(owner ? OWNER_NAV : [])];
   const signOut = async () => {
     // Revokes the refresh token and clears the session cookies.
@@ -64,7 +73,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
       {/* Same chrome as the landing page (#159): wordmark, glass pill nav,
           pill action on the right. Below lg the links move into a menu. */}
       <header className="sticky top-0 z-40 border-b border-white/10 bg-black/70 backdrop-blur-xl">
-        <div className="mx-auto flex h-16 max-w-6xl items-center gap-4 px-4 sm:px-6">
+        <div className="page-shell flex h-16 items-center gap-4">
           <Logo href="/digest" />
           <nav
             aria-label="Main"
@@ -94,7 +103,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
           </button>
           <button
             type="button"
-            className="ml-auto inline-flex h-10 w-10 items-center justify-center rounded-full border border-white/15 text-white/90 lg:hidden"
+            className="ml-auto inline-flex h-11 w-11 items-center justify-center rounded-full border border-white/15 text-white/90 lg:hidden"
             aria-expanded={menuOpen}
             aria-controls="mobile-nav"
             aria-label={menuOpen ? "Close menu" : "Open menu"}
@@ -104,7 +113,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
           </button>
         </div>
         {menuOpen && (
-          <nav id="mobile-nav" aria-label="Main" className="border-t border-white/10 px-4 pb-4 pt-2 lg:hidden">
+          <nav id="mobile-nav" aria-label="Main" className="page-shell max-h-[calc(100dvh-4rem)] overflow-y-auto border-t border-white/10 pb-4 pt-2 lg:hidden">
             <ul className="grid grid-cols-2 gap-1.5 sm:grid-cols-3">
               {items.map((item) => {
                 const active = pathname === item.href;
@@ -134,9 +143,35 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
         )}
       </header>
       <AccountNotices />
-      <main id="main-content" className="mx-auto max-w-6xl px-4 py-6 sm:px-6 sm:py-8">
+      <main id="main-content" className={`page-shell pt-6 sm:pt-8 lg:pb-12 ${reading ? "pb-8" : "pb-28"}`}>
         {children}
       </main>
+      {!reading && (
+        <nav
+          aria-label="Quick links"
+          className="fixed inset-x-0 bottom-0 z-40 border-t border-white/10 bg-[#0a0a0a] pb-[env(safe-area-inset-bottom)] lg:hidden"
+        >
+          <ul className="mx-auto grid max-w-xl grid-cols-4">
+            {TABS.map(({ href, label, icon: Icon }) => {
+              const active = pathname === href;
+              return (
+                <li key={href}>
+                  <Link
+                    href={href}
+                    aria-current={active ? "page" : undefined}
+                    className={`flex h-16 flex-col items-center justify-center gap-1 text-xs font-medium ${
+                      active ? "text-prism-300" : "text-white/70 active:text-white"
+                    }`}
+                  >
+                    <Icon className="h-5 w-5" aria-hidden="true" />
+                    {label}
+                  </Link>
+                </li>
+              );
+            })}
+          </ul>
+        </nav>
+      )}
     </div>
   );
 }

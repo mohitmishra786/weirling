@@ -11,8 +11,14 @@ from app.api.auth import get_current_user
 from app.database import get_db
 from app.models.creator import Creator
 from app.models.user import User
-from app.schemas.creator import CreatorCreate, CreatorRead, CreatorResolutionResult, CreatorUpdate
-from app.services.creator.resolver import PLATFORM_CAPABILITIES, resolve_creator
+from app.schemas.creator import (
+    CreatorCreate,
+    CreatorRead,
+    CreatorResolutionResult,
+    CreatorUpdate,
+    FollowedCreatorRead,
+)
+from app.services.creator.resolver import platform_capabilities, resolve_creator
 from app.services.entitlements import enforce_creator_limit
 from app.utils.logging import get_logger
 
@@ -26,7 +32,20 @@ async def get_platform_capabilities(
 ) -> dict[str, dict[str, str]]:
     """Return the platform tracking-tier map so the frontend can render honest
     badges (fully tracked / best-effort / unsupported) on creator forms."""
-    return PLATFORM_CAPABILITIES
+    return platform_capabilities()
+
+
+@router.get("/following", response_model=list[FollowedCreatorRead])
+async def list_followed_creators(
+    session: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+) -> list[FollowedCreatorRead]:
+    """Everyone the reader follows with their newest posts: creators added
+    here plus the people and channels behind their sources."""
+    from app.services.creator.following import followed_creators
+
+    found = await followed_creators(session, current_user.id)
+    return [FollowedCreatorRead.model_validate(creator) for creator in found]
 
 
 @router.post("", response_model=CreatorResolutionResult, status_code=status.HTTP_201_CREATED)

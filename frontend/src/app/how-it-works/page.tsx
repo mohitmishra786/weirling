@@ -87,7 +87,7 @@ export default function HowItWorks() {
         <p className="mt-3">
           The full ranking engine is free, the code is open source and
           self-hostable (Docker Compose), and platforms without a public feed
-          (Twitter/X, LinkedIn) are marked unsupported rather than silently
+          (X, LinkedIn, Reddit) are marked unsupported rather than silently
           failing.
         </p>
         <p className="mt-6">

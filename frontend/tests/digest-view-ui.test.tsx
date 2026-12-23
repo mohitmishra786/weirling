@@ -43,8 +43,13 @@ function digest(breakdown: Record<string, string | number>): Digest {
 
 describe("DigestView", () => {
   it("explains a quiet-day catch-up edition (#142)", () => {
-    render(<DigestView digest={digest({ fallback_reason: "quiet" })} />);
+    render(<DigestView digest={digest({ fallback_reason: "Your sources were quiet: catching up from the last two weeks" })} />);
     expect(screen.getByText(/Your sources were quiet today/)).toBeInTheDocument();
+  });
+
+  it("does not call the day quiet because one older unread item was picked", () => {
+    render(<DigestView digest={digest({ fallback_reason: "Unread from the last two weeks" })} />);
+    expect(screen.queryByText(/Your sources were quiet today/)).not.toBeInTheDocument();
   });
 
   it("uses the estimate recorded at selection even after a summary changes it", () => {

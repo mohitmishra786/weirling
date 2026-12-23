@@ -55,9 +55,10 @@ export default function SearchPage() {
       <form onSubmit={search} className="mb-6 flex gap-2">
         <input
           type="search"
+          aria-label="Search your archive"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
-          placeholder="Search your reading archive..."
+          placeholder="Search your reading archive…"
           className="input flex-1"
         />
         <button type="submit" disabled={loading} className="btn-primary">
@@ -66,19 +67,17 @@ export default function SearchPage() {
       </form>
 
       {searched && (
-        <div className="space-y-3">
+        <div className="card-grid">
           {results.length === 0 ? (
-            <p className="py-8 text-center text-sm text-stone-500 dark:text-stone-400">
+            <p className="col-span-full py-8 text-center text-sm text-stone-500 dark:text-stone-400">
               No results for “{query}”.
             </p>
           ) : (
             results.map((item) => (
-              <div key={item.id} className="card card-hover p-4">
-                <h3 className="font-serif text-base font-semibold">
+              <div key={item.id} className="card card-hover min-w-0 p-4 [overflow-wrap:anywhere]">
+                <h3 className="font-serif text-lg font-semibold leading-snug">
                   <a
-                    href={item.url}
-                    target="_blank"
-                    rel="noopener noreferrer"
+                    href={`/read/${item.id}`}
                     className="text-stone-900 dark:text-stone-100 hover:text-prism-700 dark:hover:text-prism-200"
                     dangerouslySetInnerHTML={{
                       __html: sanitizeHtml(
@@ -89,11 +88,11 @@ export default function SearchPage() {
                   />
                 </h3>
                 {item.author && (
-                  <p className="mt-1 text-xs text-stone-500 dark:text-stone-400">{item.author}</p>
+                  <p className="mt-1 text-sm text-stone-500 dark:text-stone-400">{item.author}</p>
                 )}
                 {item.summary_brief && (
                   <p
-                    className="mt-2 text-sm leading-relaxed text-stone-600 dark:text-stone-300"
+                    className="mt-2 text-base leading-relaxed text-stone-600 dark:text-stone-300"
                     dangerouslySetInnerHTML={{
                       __html: sanitizeHtml(
                         (item as unknown as { _formatted?: Record<string, string> })._formatted

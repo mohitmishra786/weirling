@@ -3,7 +3,8 @@ import { useEffect, useRef, useState } from "react";
 import { api } from "../../lib/api";
 import type { ContentItemFull } from "../../lib/types";
 import { FeedbackBar } from "../digest/FeedbackBar";
-import { SummaryLabel } from "../SummaryLabel";
+import { SummaryPanel } from "./SummaryPanel";
+import { adjustableTopics } from "../digest/ContentCard";
 
 // Away at least this long counts as "went and read it".
 const RETURN_PROMPT_AFTER_MS = 15_000;
@@ -27,7 +28,6 @@ export function hostnameOf(url: string): string {
 // reader here with the summary and rating controls, records the outbound
 // click, and asks how far they got when they come back.
 export function NoTextFallback({ item }: { item: ContentItemFull }) {
-  const summary = item.summary_detailed || item.summary_brief;
   const host = hostnameOf(item.url);
   const leftAt = useRef<number | null>(null);
   const [asking, setAsking] = useState(false);
@@ -64,19 +64,14 @@ export function NoTextFallback({ item }: { item: ContentItemFull }) {
   };
 
   return (
-    <div className="mx-auto max-w-prose py-12">
+    <div className="max-w-[60rem] pb-8 pt-2">
       {item.paywalled && (
         <span className="mb-3 inline-block rounded bg-stone-100 px-2 py-0.5 text-xs font-medium text-stone-600 dark:bg-white/[0.06] dark:text-stone-300">
           Paywalled
         </span>
       )}
-      <h1 className="text-3xl font-bold leading-tight">{item.title}</h1>
-      {summary && (
-        <p className="mt-5 border-l-2 border-prism-600 pl-4 font-serif text-lg leading-relaxed text-stone-600 dark:text-stone-300">
-          <SummaryLabel source={item.summary_source} fromTranscript={Boolean(item.transcript_url)} />
-          {summary}
-        </p>
-      )}
+      <h1 className="text-balance font-serif text-[1.75rem] font-bold leading-tight [overflow-wrap:anywhere] sm:text-4xl">{item.title}</h1>
+      <SummaryPanel item={item} className="mt-5" />
       <p className="mt-4 text-stone-500 dark:text-stone-400">
         {item.full_text_withheld
           ? `Read the full article on ${host}.`
@@ -89,7 +84,7 @@ export function NoTextFallback({ item }: { item: ContentItemFull }) {
         target="_blank"
         rel="noopener noreferrer"
         onClick={openOriginal}
-        className="btn-primary mt-6"
+        className="btn-primary mt-6 min-h-11"
       >
         Open original at {host} →
       </a>
@@ -117,7 +112,7 @@ export function NoTextFallback({ item }: { item: ContentItemFull }) {
         <p className="mb-2 text-sm text-stone-500 dark:text-stone-400">
           {item.paywalled ? "Rate the premise:" : "Rate it:"}
         </p>
-        <FeedbackBar contentItemId={item.id} />
+        <FeedbackBar contentItemId={item.id} topics={adjustableTopics(item)} />
       </div>
     </div>
   );

@@ -41,7 +41,7 @@ _SYSTEM_PROMPT = (
 _USER_PROMPT_TEMPLATE = """Analyze this article and return a JSON object with exactly these keys:
 - "headline": one sentence, max 15 words, captures the core claim
 - "brief": 2-3 sentences summarizing the main argument and key facts
-- "detailed": one paragraph (4-6 sentences) with key takeaways for a sophisticated reader
+- "detailed": a string that is quick to scan on a phone. First one or two plain sentences saying what the piece is about and why it matters. Then a blank line. Then 3-5 lines, each starting with "- " and holding one concrete point (a finding, number, method, or trade-off) in at most 25 words. Use only facts from the content. No links, timestamps, sponsor or subscribe text, headings, or bold
 - "depth_score": float 0.0-1.0 where 1.0 is deeply original research and 0.0 is shallow aggregation
 - "is_original_reporting": boolean
 - "has_citations": boolean
@@ -276,12 +276,19 @@ class LLMSummarizer:
         return cleaned[:15]
 
 
+def _detailed_text(value: object) -> str:
+    """Models sometimes answer the bullet request with a JSON list."""
+    if isinstance(value, list):
+        return "\n".join(f"- {str(v).strip().removeprefix('- ')}" for v in value if str(v).strip())
+    return str(value or "")
+
+
 def _parse_result_data(data: dict) -> SummarizationResult | None:
     try:
         return SummarizationResult(
             headline=str(data.get("headline", "")),
             brief=str(data.get("brief", "")),
-            detailed=str(data.get("detailed", "")),
+            detailed=_detailed_text(data.get("detailed")),
             depth_score=float(data.get("depth_score", 0.5)),
             is_original_reporting=bool(data.get("is_original_reporting", False)),
             has_citations=bool(data.get("has_citations", False)),

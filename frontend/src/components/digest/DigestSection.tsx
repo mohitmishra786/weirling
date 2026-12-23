@@ -47,7 +47,7 @@ export function DigestSection({ name, items }: DigestSectionProps) {
           {meta.title}
         </h2>
       </div>
-      <div className="space-y-3">
+      <div className="card-grid">
         {items.map(
           (item) =>
             item.content && (

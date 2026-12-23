@@ -65,7 +65,8 @@ function FeedbackPrompts({ digestId }: { digestId: string }) {
               value={answers[p.id] || ""}
               onChange={(e) => setAnswers((prev) => ({ ...prev, [p.id]: e.target.value }))}
               onKeyDown={(e) => e.key === "Enter" && submit(p.id)}
-              placeholder="Your answer..."
+              aria-label={p.prompt_text}
+              placeholder="Your answer…"
               className="input flex-1"
             />
             <button onClick={() => submit(p.id)} className="btn-primary">
@@ -90,6 +91,8 @@ interface DigestViewProps {
   userCreatedAt?: string;
 }
 
+const BANNER_KEY = "first-digest-banner-dismissed";
+
 function FirstDigestBanner({ onDismiss }: { onDismiss: () => void }) {
   return (
     <div className="mb-8 overflow-hidden rounded-xl border border-prism-200 bg-gradient-to-br from-prism-50 to-cyan-50 p-5 dark:border-prism-800 dark:from-prism-900/30 dark:to-transparent">
@@ -99,7 +102,7 @@ function FirstDigestBanner({ onDismiss }: { onDismiss: () => void }) {
         </p>
         <button
           onClick={onDismiss}
-          className="text-stone-400 transition-colors hover:text-stone-700 dark:hover:text-white"
+          className="-mr-3 -mt-3 flex h-11 w-11 shrink-0 items-center justify-center text-stone-400 transition-colors hover:text-stone-700 dark:hover:text-white"
           aria-label="Dismiss"
         >
           <X className="h-4 w-4" aria-hidden="true" />
@@ -116,7 +119,7 @@ function FirstDigestBanner({ onDismiss }: { onDismiss: () => void }) {
 }
 
 export function DigestView({ digest, userCreatedAt }: DigestViewProps) {
-  const [showFirstDigest, setShowFirstDigest] = useState(true);
+  const [showFirstDigest, setShowFirstDigest] = useState(false);
 
   const grouped = SECTION_ORDER.reduce<Record<string, DigestItem[]>>((acc, s) => {
     acc[s] = digest.items.filter((i) => i.section === s);
@@ -129,11 +132,16 @@ export function DigestView({ digest, userCreatedAt }: DigestViewProps) {
     const minutes = typeof estimate === "number" ? estimate : content?.reading_time_minutes;
     return sum + (minutes && minutes > 0 ? minutes : 5);
   }, 0);
-  const quietDay = digest.items.some((i) => Boolean(i.signal_breakdown?.fallback_reason));
+  // Older unread items compete with new ones every day; only the quiet-day
+  // edition is made of nothing else, and the builder says so.
+  const quietDay = digest.items.some((i) =>
+    String(i.signal_breakdown?.fallback_reason ?? "").startsWith("Your sources were quiet"),
+  );
 
   useEffect(() => {
     if (userCreatedAt) {
       queueMicrotask(() => {
+        setShowFirstDigest(window.localStorage.getItem(BANNER_KEY) !== "1");
         setIsNewUser(Date.now() - new Date(userCreatedAt).getTime() < 14 * 24 * 60 * 60 * 1000);
       });
     }
@@ -141,9 +149,9 @@ export function DigestView({ digest, userCreatedAt }: DigestViewProps) {
 
   return (
     <div className="animate-fade-in">
-      <header className="mb-8 border-b border-stone-200 pb-6 dark:border-white/10">
+      <header className="mb-6 border-b border-stone-200 pb-4 sm:mb-8 sm:pb-6 dark:border-white/10">
         <div className="eyebrow text-prism-700 dark:text-prism-300">Your Daily Edition</div>
-        <h1 className="mt-1 font-playfair text-4xl font-bold tracking-tight text-stone-900 dark:text-stone-100">
+        <h1 className="mt-1 font-playfair text-3xl font-bold sm:text-4xl tracking-tight text-stone-900 dark:text-stone-100">
           Your Digest
         </h1>
         <p className="mt-2 text-sm text-stone-500 dark:text-stone-400">
@@ -161,10 +169,15 @@ export function DigestView({ digest, userCreatedAt }: DigestViewProps) {
       {/* Articles first on every screen; the extras sit beside them on wide
           screens and after them on phones, so a reader never scrolls past
           questions to reach today's reading. */}
-      <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_20rem] xl:gap-10">
+      <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_20rem] xl:gap-10 2xl:grid-cols-[minmax(0,1fr)_24rem]">
         <div className="min-w-0">
           {isNewUser && showFirstDigest && (
-            <FirstDigestBanner onDismiss={() => setShowFirstDigest(false)} />
+            <FirstDigestBanner
+              onDismiss={() => {
+                window.localStorage.setItem(BANNER_KEY, "1");
+                setShowFirstDigest(false);
+              }}
+            />
           )}
 
           {digest.items.length === 0 && (

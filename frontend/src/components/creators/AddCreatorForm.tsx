@@ -1,17 +1,11 @@
 "use client";
 import { useEffect, useState } from "react";
 import { api } from "../../lib/api";
-import type { Creator, PlatformCapabilities } from "../../lib/types";
+import type { PlatformCapabilities } from "../../lib/types";
 
 interface AddCreatorFormProps {
-  onAdded: (creator: Creator) => void;
+  onAdded: () => void;
 }
-
-const TIER_LEGEND: Record<string, { label: string; className: string }> = {
-  fully_tracked: { label: "fully tracked", className: "text-emerald-700 dark:text-emerald-300" },
-  best_effort: { label: "best effort", className: "text-amber-700 dark:text-amber-300" },
-  unsupported: { label: "not supported", className: "text-rose-700 dark:text-rose-300" },
-};
 
 export function AddCreatorForm({ onAdded }: AddCreatorFormProps) {
   const [input, setInput] = useState("");
@@ -32,55 +26,74 @@ export function AddCreatorForm({ onAdded }: AddCreatorFormProps) {
     try {
       const result = await api.creators.add(input.trim());
       if (result.warning) setWarning(result.warning);
-      onAdded(result.creator);
+      onAdded();
       setInput("");
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : "Failed to add creator");
+      setError(err instanceof Error && err.message ? err.message : "Couldn't add this creator. Try again.");
     } finally {
       setLoading(false);
     }
   };
 
-  const grouped = capabilities
-    ? (["fully_tracked", "best_effort", "unsupported"] as const).map((tier) => ({
-        tier,
-        labels: Object.entries(capabilities)
-          .filter(([, c]) => c.tracking_tier === tier)
-          .map(([, c]) => c.display_label),
-      }))
-    : [];
+  const labels = (tier: string) =>
+    Object.values(capabilities ?? {})
+      .filter((c) => c.tracking_tier === tier)
+      .map((c) => c.display_label)
+      .join(", ");
+  const works = labels("fully_tracked");
+  const bridged = labels("best_effort");
+  const closed = labels("unsupported");
 
   return (
-    <form onSubmit={handleSubmit} className="mb-6">
-      <div className="flex gap-2">
+    <form onSubmit={handleSubmit} className="mb-8">
+      <label htmlFor="creator-url" className="mb-1.5 block text-base font-medium">
+        Add a creator
+      </label>
+      <div className="flex flex-col gap-2 sm:flex-row">
         <input
+          id="creator-url"
           type="text"
+          inputMode="url"
+          autoCapitalize="none"
+          autoCorrect="off"
+          spellCheck={false}
           value={input}
           onChange={(e) => setInput(e.target.value)}
-          placeholder="https://simonwillison.substack.com, https://bsky.app/profile/..., or a name"
+          placeholder="Link to their blog, channel, podcast or profile…"
           required
-          className="input flex-1"
+          className="input min-h-11 flex-1"
         />
-        <button type="submit" disabled={loading} className="btn-primary whitespace-nowrap">
-          {loading ? "Resolving…" : "Add Creator"}
+        <button type="submit" disabled={loading} className="btn-primary min-h-11 whitespace-nowrap px-6">
+          {loading ? "Finding their feed…" : "Add"}
         </button>
       </div>
 
-      {grouped.length > 0 && (
-        <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-xs text-stone-500 dark:text-stone-400">
-          {grouped.map((g) => (
-            <span key={g.tier}>
-              <span className={`font-semibold ${TIER_LEGEND[g.tier].className}`}>
-                {TIER_LEGEND[g.tier].label}:
-              </span>{" "}
-              {g.labels.join(", ")}
-            </span>
-          ))}
-        </div>
+      {works && (
+        <details className="mt-1 text-sm text-stone-400">
+          <summary className="flex min-h-11 w-fit cursor-pointer items-center underline underline-offset-2">
+            Which sites work?
+          </summary>
+          <p>Works with {works}.</p>
+          {bridged && <p className="mt-1">Through a bridge that can stop working: {bridged}.</p>}
+          {closed && (
+            <p className="mt-1">
+              {closed} don&apos;t let readers follow posts. Add the same person&apos;s blog, newsletter, YouTube,
+              Bluesky or Mastodon instead.
+            </p>
+          )}
+        </details>
       )}
 
-      {error && <p className="mt-2 text-sm text-rose-600 dark:text-rose-300">{error}</p>}
-      {warning && <p className="mt-2 text-sm text-amber-600">{warning}</p>}
+      {error && (
+        <p role="alert" className="mt-3 text-base text-rose-300">
+          {error}
+        </p>
+      )}
+      {warning && (
+        <p role="status" className="mt-3 text-base text-amber-300">
+          {warning}
+        </p>
+      )}
     </form>
   );
 }

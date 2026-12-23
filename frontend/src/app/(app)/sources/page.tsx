@@ -45,7 +45,7 @@ export default function SourcesPage() {
         <button
           type="button"
           onClick={() => setShowPacks((v) => !v)}
-          className="text-sm font-medium text-prism-700 underline dark:text-prism-300"
+          className="min-h-11 text-sm font-medium text-prism-700 underline dark:text-prism-300"
         >
           {showPacks ? "Hide starter packs" : "Browse starter packs"}
         </button>

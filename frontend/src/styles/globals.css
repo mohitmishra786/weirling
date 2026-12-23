@@ -107,7 +107,7 @@
   padding: 0.5rem 1rem;
   font-size: 0.875rem;
   font-weight: 500;
-  transition: all 0.15s;
+  transition: background-color 0.15s, border-color 0.15s, color 0.15s, transform 0.15s, box-shadow 0.15s;
 }
 
 @layer base {
@@ -255,6 +255,13 @@
      header instead of under it. */
   html {
     scroll-padding-top: 5rem;
+    /* Short pages have no scrollbar; without the reserved gutter the header
+       and content shift sideways between pages. */
+    scrollbar-gutter: stable;
+  }
+  /* No double-tap zoom delay on controls. */
+  :where(a, button, summary, label, input, select) {
+    touch-action: manipulation;
   }
 
   html {
@@ -369,7 +376,34 @@
   }
 }
 
+/* iOS zooms the whole page into any focused field with text under 16px. */
+@media (pointer: coarse) {
+  input:not([type="checkbox"], [type="radio"], [type="range"]),
+  select,
+  textarea {
+    font-size: 1rem !important;
+  }
+}
+
 @layer components {
+  /* ---- Page width ----
+     One width for the header and every page, so their edges line up. It
+     follows the screen and stops only on very wide monitors. */
+  .page-shell {
+    width: 100%;
+    max-width: 120rem;
+    margin-inline: auto;
+    padding-left: max(clamp(1rem, 3vw, 3rem), env(safe-area-inset-left));
+    padding-right: max(clamp(1rem, 3vw, 3rem), env(safe-area-inset-right));
+  }
+  /* Cards in one column, two where each still has a comfortable line. */
+  .card-grid {
+    display: grid;
+    gap: 1rem;
+    align-items: start;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 30rem), 1fr));
+  }
+
   /* ---- Prism logo mark ---- */
   .prism-mark {
     background: var(--spectrum);
@@ -511,7 +545,7 @@
     background: linear-gradient(
       90deg,
       var(--bg-sunken) 0%,
-      #ebe9e7 50%,
+      var(--border) 50%,
       var(--bg-sunken) 100%
     );
     background-size: 200% 100%;
@@ -531,17 +565,17 @@
      OS light/dark tokens. Previously the article hard-coded light-theme text
      colours, which also beat the Dark surface's own (same layer, later). */
   .prose-reader {
+    /* The app is dark whatever the OS says, so links use the light accent. */
+    --reader-link: #f8a94a;
     font-family: var(--font-serif);
-    font-size: 1.18rem;
-    line-height: 1.8;
+    line-height: 1.75;
     color: var(--reader-text, var(--text));
-    max-width: 42rem;
   }
   .prose-reader p {
     margin-bottom: 1.4em;
   }
-  .prose-reader p:first-of-type {
-    font-size: 1.25rem;
+  .prose-reader > p:first-of-type {
+    font-size: 1.08em;
     color: inherit;
   }
   .prose-reader h2 {
@@ -652,12 +686,12 @@
   background: transparent;
 }
 ::-webkit-scrollbar-thumb {
-  background: #d6d3d1;
+  background: #44403c;
   border-radius: 5px;
   border: 2px solid var(--bg);
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: #a8a29e;
+  background: #57534e;
 }
 
 /* ==========================================================================
@@ -730,25 +764,18 @@
 
 /* Reader theme variants (UX-05) — scoped to the article surface only. */
 /* Reading surfaces (#316). */
-.reader-surface-sepia {
+.prose-reader.reader-surface-sepia {
   background: #f4ecd8;
   --reader-text: #292524;
   --reader-muted: #57534e;
   --reader-link: #9a4207;
 }
-.reader-surface-dark {
+.prose-reader.reader-surface-dark {
   background: #1c1917;
   --reader-text: #f5f5f4;
   --reader-muted: #d6d3d1;
   --reader-link: #f8a94a;
 }
-@media (prefers-color-scheme: dark) {
-  /* Default surface on a dark OS: tokens give the text; links need lighter blue. */
-  .prose-reader:not(.reader-surface-sepia):not(.reader-surface-dark) {
-    --reader-link: #f8a94a;
-  }
-}
-
 .prose-reader.prose-dark a {
   color: #f8a94a;
 }

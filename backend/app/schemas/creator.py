@@ -63,6 +63,34 @@ class CreatorRead(BaseModel):
     created_at: datetime
 
 
+class FollowedPlatformRead(BaseModel):
+    model_config = {"from_attributes": True}
+
+    platform: str
+    display_label: str
+    url: str
+    source_id: uuid.UUID | None
+
+
+class FollowedPost(BaseModel):
+    id: uuid.UUID
+    title: str
+    published_at: datetime | None
+
+
+class FollowedCreatorRead(BaseModel):
+    """Someone the reader follows: added by hand (creator_id set), or found in
+    their sources."""
+
+    model_config = {"from_attributes": True}
+
+    name: str
+    creator_id: uuid.UUID | None
+    platforms: list[FollowedPlatformRead]
+    latest: list[FollowedPost]
+    last_published_at: datetime | None
+
+
 class CreatorResolutionResult(BaseModel):
     creator: CreatorRead
     platforms_discovered: int

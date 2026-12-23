@@ -78,6 +78,16 @@ export interface Creator {
   created_at: string;
 }
 
+/** Someone the reader follows: added by hand (creator_id set) or found in
+    their sources. */
+export interface FollowedCreator {
+  name: string;
+  creator_id: string | null;
+  platforms: { platform: string; display_label: string; url: string; source_id: string | null }[];
+  latest: { id: string; title: string; published_at: string | null }[];
+  last_published_at: string | null;
+}
+
 export interface ContentItem {
   id: string;
   source_id: string | null;
