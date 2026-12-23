@@ -16,22 +16,32 @@ export function GotItToast({
   contentItemId,
   topic,
   activeTimeMs,
+  onRated,
   onClose,
 }: {
   contentItemId: string;
   topic?: string;
+  /** Called once an article rating is saved. */
+  onRated?: (rating: number) => void;
   activeTimeMs: number;
   onClose: () => void;
 }) {
   const [done, setDone] = useState<string | null>(null);
+  const [failed, setFailed] = useState(false);
 
   const subject = topic ?? "like this";
-  const adjust = (action: "boost" | "suppress") => {
+  const adjust = async (action: "boost" | "suppress") => {
+    const rating = action === "boost" ? 1 : -1;
+    setFailed(false);
+    try {
+      if (topic) await api.feedback.adjustInterests(topic, action);
+      else await api.feedback.interaction({ content_item_id: contentItemId, explicit_rating: rating });
+    } catch {
+      setFailed(true);
+      return;
+    }
+    if (!topic) onRated?.(rating);
     setDone(`Got it: ${action === "boost" ? "more" : "less"} ${subject}.`);
-    const saved = topic
-      ? api.feedback.adjustInterests(topic, action)
-      : api.feedback.interaction({ content_item_id: contentItemId, explicit_rating: action === "boost" ? 1 : -1 });
-    saved.catch(() => {});
     setTimeout(onClose, 2500);
   };
 
@@ -46,6 +56,7 @@ export function GotItToast({
         <div className="flex flex-wrap items-center gap-2">
           <p className="flex-1">
             {finishedPhrase(activeTimeMs)}. More {topic ? <em>{topic}</em> : "like this"}?
+            {failed && " That didn't save. Try again."}
           </p>
           <button
             type="button"

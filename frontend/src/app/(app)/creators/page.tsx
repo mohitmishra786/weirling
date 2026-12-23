@@ -1,5 +1,5 @@
 "use client";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { api } from "../../../lib/api";
 import type { FollowedCreator } from "../../../lib/types";
@@ -11,14 +11,18 @@ export default function CreatorsPage() {
   const [failed, setFailed] = useState(false);
   const [filter, setFilter] = useState("");
 
+  // Only the newest reload counts: an older, slower answer lacks the last add.
+  const latest = useRef(0);
   const load = useCallback(() => {
+    const mine = ++latest.current;
     api.creators
       .following()
       .then((found) => {
+        if (mine !== latest.current) return;
         setCreators(found);
         setFailed(false);
       })
-      .catch(() => setFailed(true));
+      .catch(() => mine === latest.current && setFailed(true));
   }, []);
   useEffect(load, [load]);
 
@@ -80,7 +84,7 @@ export default function CreatorsPage() {
             <p className="text-base text-stone-400" role="status">
               {shown.length} {shown.length === 1 ? "creator" : "creators"}
             </p>
-            {creators.length > 8 && (
+            {(creators.length > 8 || filter) && (
               <input
                 type="search"
                 value={filter}
@@ -94,9 +98,9 @@ export default function CreatorsPage() {
           <div className="card-grid">
             {shown.map((c) => (
               <CreatorCard
-                key={c.creator_id ?? c.name}
+                key={c.creator_id ?? c.platforms[0]?.source_id ?? c.name}
                 creator={c}
-                onRemoved={(id) => setCreators((prev) => (prev ?? []).filter((x) => x.creator_id !== id))}
+                onRemoved={load}
               />
             ))}
           </div>

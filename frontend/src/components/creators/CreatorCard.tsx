@@ -8,7 +8,7 @@ const dayFormat = new Intl.DateTimeFormat(undefined, { day: "numeric", month: "s
 
 interface CreatorCardProps {
   creator: FollowedCreator;
-  onRemoved: (id: string) => void;
+  onRemoved: () => void;
 }
 
 export function CreatorCard({ creator, onRemoved }: CreatorCardProps) {
@@ -19,7 +19,7 @@ export function CreatorCard({ creator, onRemoved }: CreatorCardProps) {
     if (!id || !confirm(`Remove ${creator.name}?`)) return;
     try {
       await api.creators.delete(id);
-      onRemoved(id);
+      onRemoved();
     } catch (err: unknown) {
       setError(err instanceof Error && err.message ? err.message : "Couldn't remove this creator. Try again.");
     }

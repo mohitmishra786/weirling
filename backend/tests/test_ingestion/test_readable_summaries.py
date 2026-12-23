@@ -91,3 +91,19 @@ def test_a_trailing_link_does_not_drop_its_paragraph():
     assert (
         extractive_text("KIT", text)[0] == "The hands meet the reference contacts in most frames."
     )
+
+
+def test_technical_prose_that_sounds_like_promotion_is_kept():
+    for text in (
+        "Clients subscribe to topics before the broker starts sending messages.",
+        "The runtime does not support the new instruction set.",
+    ):
+        assert extractive_text("Title", text)[0] == text
+
+
+def test_long_text_without_spaces_is_fast():
+    import time
+
+    started = time.perf_counter()
+    extractive_text("t", "编译器把循环转换为更快的代码链接器随后解析符号" * 1300)
+    assert time.perf_counter() - started < 1

@@ -16,7 +16,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent.parent))
 
-from sqlalchemy import select
+from sqlalchemy import select, update
 
 BATCH = 200
 
@@ -49,7 +49,13 @@ async def refresh(session, *, dry_run: bool = False) -> tuple[int, int]:
                 continue
             changed += 1
             if not dry_run:
-                item.summary_brief, item.summary_detailed = brief, detailed
+                # An AI summary may have been written since the read: keep it.
+                await session.execute(
+                    update(ContentItem)
+                    .where(ContentItem.id == item.id, ContentItem.summary_source == "extractive")
+                    .values(summary_brief=brief, summary_detailed=detailed)
+                    .execution_options(synchronize_session=False)
+                )
         if not dry_run:
             await session.commit()
         session.expunge_all()

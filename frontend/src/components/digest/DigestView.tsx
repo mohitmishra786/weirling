@@ -5,6 +5,7 @@ import { X } from "lucide-react";
 import type { Digest, DigestItem } from "../../lib/types";
 import { DigestSection } from "./DigestSection";
 import { api } from "../../lib/api";
+import { readSetting, saveSetting } from "../../lib/storage";
 import { EmergingTopics } from "./EmergingTopics";
 import { VsNewestCard } from "./VsNewestCard";
 import { Top5Question } from "./Top5Question";
@@ -141,7 +142,7 @@ export function DigestView({ digest, userCreatedAt }: DigestViewProps) {
   useEffect(() => {
     if (userCreatedAt) {
       queueMicrotask(() => {
-        setShowFirstDigest(window.localStorage.getItem(BANNER_KEY) !== "1");
+        setShowFirstDigest(readSetting(BANNER_KEY) !== "1");
         setIsNewUser(Date.now() - new Date(userCreatedAt).getTime() < 14 * 24 * 60 * 60 * 1000);
       });
     }
@@ -174,7 +175,7 @@ export function DigestView({ digest, userCreatedAt }: DigestViewProps) {
           {isNewUser && showFirstDigest && (
             <FirstDigestBanner
               onDismiss={() => {
-                window.localStorage.setItem(BANNER_KEY, "1");
+                saveSetting(BANNER_KEY, "1");
                 setShowFirstDigest(false);
               }}
             />

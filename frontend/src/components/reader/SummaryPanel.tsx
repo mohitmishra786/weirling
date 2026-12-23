@@ -1,31 +1,40 @@
 "use client";
-import { useEffect, useId, useState } from "react";
+import { useId, useSyncExternalStore } from "react";
 import { ChevronDown } from "lucide-react";
 import type { ContentItemFull } from "../../lib/types";
+import { readSetting, saveSetting } from "../../lib/storage";
 import { summaryLabel } from "../SummaryLabel";
 import { SummaryText } from "../SummaryText";
 
 const STORAGE_KEY = "reader-summary-open";
 
+// One store for both panels of the page (phone and side panel), so closing
+// one closes the other.
+const listeners = new Set<() => void>();
+let chosen: boolean | null = null;
+const subscribe = (listener: () => void) => {
+  listeners.add(listener);
+  return () => {
+    listeners.delete(listener);
+    if (listeners.size === 0) chosen = null; // read the saved choice again next time
+  };
+};
+const isOpen = () => chosen ?? readSetting(STORAGE_KEY) !== "0";
+
 /** The article's summary, opened and closed by its heading. The choice is
     remembered, so a reader who prefers the full text is not asked again. */
 export function SummaryPanel({ item, className = "" }: { item: ContentItemFull; className?: string }) {
-  const [open, setOpen] = useState(true);
+  const open = useSyncExternalStore(subscribe, isOpen, () => true);
   const bodyId = useId();
-
-  useEffect(() => {
-    const stored = window.localStorage.getItem(STORAGE_KEY);
-    if (stored === "0") queueMicrotask(() => setOpen(false));
-  }, []);
 
   const text = item.summary_detailed || item.summary_brief;
   if (!text) return null;
 
   const label = summaryLabel(item.summary_source, Boolean(item.transcript_url));
   const toggle = () => {
-    const next = !open;
-    setOpen(next);
-    window.localStorage.setItem(STORAGE_KEY, next ? "1" : "0");
+    chosen = !open;
+    saveSetting(STORAGE_KEY, chosen ? "1" : "0");
+    listeners.forEach((notify) => notify());
   };
 
   return (

@@ -160,6 +160,8 @@ def podcast_show_name(page_title: str) -> str:
 
 
 def _same_show(wanted: str, found: str) -> bool:
+    if wanted.strip().casefold() == found.strip().casefold():
+        return True
     a, b = (re.sub(r"\W+|\bthe\b|\bpodcast\b", "", t.lower()) for t in (wanted, found))
     return bool(a and b) and (a == b or (min(len(a), len(b)) >= 6 and (a in b or b in a)))
 

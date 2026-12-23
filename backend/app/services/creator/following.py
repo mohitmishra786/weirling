@@ -25,6 +25,7 @@ from app.models.feed import Feed
 from app.models.source import Source
 from app.services.creator.resolver import PLATFORM_CAPABILITIES, _detect_platform
 from app.services.feed_identity import visible_item_filter
+from app.services.takedown import not_blocked_filter
 
 # Platforms where an account is a person or a channel, whatever it is called.
 _PERSONAL_PLATFORMS = {"youtube", "bluesky", "mastodon", "podcast", "twitter"}
@@ -61,6 +62,14 @@ class FollowedCreator:
         return max((i["published_at"] for i in self.latest if i["published_at"]), default=None)
 
 
+def _feed_platform(name: str, url: str) -> str:
+    """The platform, reading "podcast" from the name: shows are hosted anywhere."""
+    platform = _detect_platform(url)
+    if platform == "blog" and re.search(r"\bpodcast\b", name, re.I):
+        return "podcast"
+    return platform
+
+
 def person_name(text: str | None) -> str | None:
     """`text` when it reads as a person's name, else None."""
     if not text:
@@ -82,7 +91,7 @@ def creator_name(
 ) -> str | None:
     """Who a followed feed belongs to, or None when it is not one creator's."""
     name = (source_name or "").strip()
-    if _detect_platform(url) in _PERSONAL_PLATFORMS:
+    if _feed_platform(name, url) in _PERSONAL_PLATFORMS:
         return name or None
     # "Metadata (Murat Demirbas)" and "Ada Lovelace's blog" say it themselves.
     in_brackets = re.search(r"\(([^)]+)\)\s*$", name)
@@ -101,7 +110,7 @@ def creator_name(
 
 def _platform_of(source: Source) -> FollowedPlatform:
     address = source.feed_url or source.url
-    kind = _detect_platform(address)
+    kind = _feed_platform(source.name or "", address)
     label = PLATFORM_CAPABILITIES.get(kind, {}).get("display_label", "Blog / Site")
     if source.source_type == "newsletter":
         kind, label = "newsletter", "Newsletter"
@@ -153,6 +162,7 @@ async def followed_creators(session: AsyncSession, user_id: uuid.UUID) -> list[F
             ContentItem.creator_platform_id.in_(platform_ids),
         ),
         visible_item_filter(user_id),
+        not_blocked_filter(),
     )
 
     # Every item is counted under each id it carries, so one lookup by feed,
@@ -233,8 +243,15 @@ async def followed_creators(session: AsyncSession, user_id: uuid.UUID) -> list[F
         name = creator_name(source.name, address, authors.get(key, {}), totals.get(key, 0))
         if name is None:
             continue
-        entry, keys = people.setdefault(name.casefold(), (FollowedCreator(name, []), []))
-        entry.platforms.append(_platform_of(source))
+        platform = _platform_of(source)
+        # Two channels on one platform with the same name are two people.
+        who = name.casefold()
+        while who in people and any(
+            p.platform == platform.platform for p in people[who][0].platforms
+        ):
+            who += "+"
+        entry, keys = people.setdefault(who, (FollowedCreator(name, []), []))
+        entry.platforms.append(platform)
         keys += [source.feed_id, source.id]
     for entry, keys in people.values():
         entry.latest = newest(keys)

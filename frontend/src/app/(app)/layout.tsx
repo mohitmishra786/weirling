@@ -146,7 +146,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
       <main id="main-content" className={`page-shell pt-6 sm:pt-8 lg:pb-12 ${reading ? "pb-8" : "pb-28"}`}>
         {children}
       </main>
-      {!reading && (
+      {!reading && !menuOpen && (
         <nav
           aria-label="Quick links"
           className="fixed inset-x-0 bottom-0 z-40 border-t border-white/10 bg-[#0a0a0a] pb-[env(safe-area-inset-bottom)] lg:hidden"

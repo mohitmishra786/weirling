@@ -9,6 +9,7 @@ import pytest
 from httpx import AsyncClient
 from sqlalchemy import select
 
+from app.models.blocked_url import BlockedUrl
 from app.models.content import ContentItem
 from app.models.creator import Creator, CreatorPlatform
 from app.models.source import Source
@@ -33,11 +34,14 @@ def test_who_a_feed_belongs_to():
         creator_name("Systems Approach", blog, {"Larry Peterson": 4, "Bruce Davie": 4}, 8) is None
     )
     assert creator_name("Trail of Bits", blog, {}, 18) is None
+    # A podcast is one creator wherever its feed is hosted.
+    assert creator_name("Oxide and Friends Podcast", blog, {}, 9) == "Oxide and Friends Podcast"
     assert person_name("linkers and ELF") is None
 
 
 def test_podcast_names():
     assert podcast_show_name("Oxide and Friends | Podcast on Spotify") == "Oxide and Friends"
+    assert _same_show("The Podcast", "the podcast")
     assert _same_show("Oxide and Friends", "Oxide And Friends")
     assert not _same_show("Signals and Threads", "Threads of Life")
 
@@ -78,6 +82,19 @@ async def test_following_groups_one_person_and_hides_other_readers_items(
     db_session.add(platform)
     await db_session.flush()
     now = datetime.now(UTC)
+    # Taken down: must not appear even though it is the newest.
+    db_session.add_all(
+        [
+            BlockedUrl(url_key=f"https://{tag}.example/gone", reason="test"),
+            ContentItem(
+                source_id=blog.id,
+                url=f"https://{tag}.example/gone",
+                title="Taken down",
+                published_at=now + timedelta(minutes=1),
+                fetched_at=now,
+            ),
+        ]
+    )
     for n in range(4):
         db_session.add(
             ContentItem(

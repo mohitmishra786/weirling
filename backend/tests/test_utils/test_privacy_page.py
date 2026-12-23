@@ -71,9 +71,11 @@ def test_cookie_audit_lists_every_browser_storage_key():
     assert not any("document.cookie" in p.read_text() for p in files)
     keys: set[str] = set()
     for p in files:
+        if p.name == "storage.ts":  # the helper itself; its callers are read
+            continue
         text = p.read_text()
         consts = dict(re.findall(r'const ([A-Z_]+) = "([^"]+)"', text))
-        for arg in re.findall(r"localStorage\.setItem\(([^,]+),", text):
+        for arg in re.findall(r"(?:localStorage\.setItem|\bsaveSetting)\(([^,)]+),", text):
             arg = arg.strip()
             keys.add(arg.strip('"') if arg.startswith('"') else consts[arg])
     cache = re.search(r'CACHE_VERSION = "([^"]+)"', (ROOT / "frontend/public/sw.js").read_text())

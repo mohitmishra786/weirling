@@ -87,7 +87,8 @@ export function ContentCard({
     router.push(`/read/${content.id}`);
   };
 
-  const brief = content.summary_brief || summaryParts(content.summary_detailed).lead;
+  const parts = summaryParts(content.summary_detailed);
+  const brief = content.summary_brief || parts.lead || parts.points[0];
   // Only offer "more" when there is more: short posts have one summary.
   const hasMore = Boolean(content.summary_detailed && content.summary_detailed !== brief);
   const headline = content.summary_headline?.trim();

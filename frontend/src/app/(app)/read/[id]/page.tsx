@@ -40,6 +40,8 @@ export default function ReaderPage() {
   const [theme, setTheme] = useState<"light" | "sepia" | "dark">("light");
   const [savedQuick, setSavedQuick] = useState(false);
   const [ratedQuick, setRatedQuick] = useState<number | null>(null);
+  // Bumped when the article is rated elsewhere, so the buttons reload it.
+  const [ratingVersion, setRatingVersion] = useState(0);
   // j/k navigation order from the latest digest.
   const [digestOrder, setDigestOrder] = useState<string[]>([]);
 
@@ -107,6 +109,7 @@ export default function ReaderPage() {
     setRatedQuick(rating);
     await api.feedback
       .interaction({ content_item_id: item.id, explicit_rating: rating })
+      .then(() => setRatingVersion((v) => v + 1))
       .catch(() => {});
   };
 
@@ -296,6 +299,10 @@ export default function ReaderPage() {
             contentItemId={item.id}
             topic={adjustableTopics(item)?.[0]}
             activeTimeMs={snapshot.activeTimeMs}
+            onRated={(rating) => {
+              setRatedQuick(rating);
+              setRatingVersion((v) => v + 1);
+            }}
             onClose={() => setToastClosed(true)}
           />
         )}
@@ -312,6 +319,7 @@ export default function ReaderPage() {
           </a>
           <div className="mt-6">
             <FeedbackBar
+              key={ratingVersion}
               contentItemId={item.id}
               topics={adjustableTopics(item)}
             />

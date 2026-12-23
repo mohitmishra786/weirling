@@ -32,18 +32,24 @@ _BLOCK_EDGE = re.compile(
 )
 _INVISIBLE = re.compile("[\u200b-\u200f\u2028-\u202e\u2060\ufeff\u00ad]")
 _URL = re.compile(r"(?:https?://|www\.)\S+", re.I)
-_EMAIL = re.compile(r"\S+@\S+\.\w+")
+# Bounded: an open-ended name rescans long text without spaces (Chinese).
+_EMAIL = re.compile(r"(?<![\w.+-])[\w.+-]{1,64}@[\w-]{1,63}(?:\.[\w-]{1,63})+")
 _BULLET = re.compile(r"^\s*(?:[-*•‣▪●\u2013]|\d{1,2}[.)])\s+")
 _TIMESTAMP = re.compile(r"^\W*\d{1,2}:\d{2}(?::\d{2})?\b")
 _HANDLE = re.compile(r"(?:^|\s)[@#]\w[\w.-]*")
+# Calls to action, not topics: "clients subscribe to topics" is prose.
 _PROMO = re.compile(
-    r"\b(?:subscribe|sponsor(?:s|ed|ship)?|patreon|promo code|discount|coupon|merch|"
-    r"like,? (?:and )?comment|join (?:this channel|our|my|the) |follow (?:me|us|along)|"
-    r"sign up|free trial|get access to perks|support (?:my|the|this) |affiliate|"
-    r"all rights reserved|appeared first on|continue reading|read more|music by|"
-    r"check out (?:my|our)|click here|share this|leave a comment|view comments|"
-    r"article url|comments url|table of contents|buy me a coffee|streamed & edited|"
-    r"video(?:s)? (?:is |are )?(?:filmed|edited|sponsored))\b|\((?:ad|ads|sponsored|affiliate)\)",
+    r"^\W*(?:please |don't forget to |like,? (?:and |& )?)?subscribe\b|"
+    r"\bsubscribe (?:to (?:my|our|the) (?:channel|newsletter|podcast)|for (?:more|free)|here|now|today)\b|"
+    r"\b(?:sponsored by|our sponsors?|today's sponsor|patreon|promo code|discount code|"
+    r"like,? (?:and )?comment|join (?:this channel|our (?:discord|community|newsletter)|"
+    r"my (?:discord|community|newsletter)|the (?:discord|community))|"
+    r"follow (?:me|us) (?:on|at|for|here)|sign up (?:for|here|now|today)|start (?:a|your) free trial|"
+    r"get access to perks|support (?:my work|the channel|this (?:channel|podcast|work|blog)|the show)|"
+    r"affiliate links?|all rights reserved|appeared first on|continue reading|read more|music by|"
+    r"check out (?:my|our)|click here|share this|leave a comment|view comments|article url|"
+    r"comments url|table of contents|buy me a coffee|streamed & edited)\b|"
+    r"\bfollow me\W*$|\bsponsors?:|\((?:ad|ads|sponsored|affiliate)\)",
     re.I,
 )
 _LABEL_ONLY = re.compile(r"^[\w /&'-]{1,40}:$")
