@@ -367,6 +367,12 @@ async def confirmed_platform_feed(
     return confirmed[0].url if confirmed else None
 
 
+async def confirmed_rsshub_feed(page_url: str, *, fetch: FetchText | None = None) -> str | None:
+    """The RSSHub route for this page, when RSSHub is configured and answers."""
+    confirmed = await _confirmed(rsshub_candidates(page_url), fetch or _fetch_text)
+    return confirmed[0].url if confirmed else None
+
+
 async def best_feed_url(
     page_url: str, *, html: str | None = None, fetch: FetchText | None = None
 ) -> str | None:

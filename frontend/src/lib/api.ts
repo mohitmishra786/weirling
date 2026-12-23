@@ -15,6 +15,7 @@ import type {
   ContentItem,
   ContentItemFull,
   Creator,
+  FollowedCreator,
   Digest,
   FeedItem,
   InterestGraph,
@@ -398,6 +399,7 @@ export const api = {
 
   creators: {
     list: () => request<Creator[]>('/creators'),
+    following: () => request<FollowedCreator[]>('/creators/following'),
     add: (name_or_url: string, priority?: string) =>
       request<{ creator: Creator; platforms_discovered: number; warning: string | null }>(
         '/creators',

@@ -96,7 +96,8 @@ def _to_markdown(content: ContentItem, interaction: UserContentInteraction) -> t
     ]
     lines = [f"# {content.title}", ""]
     if content.summary_detailed:
-        lines += [f"> {content.summary_detailed}", ""]
+        quoted = "\n".join(f"> {line}".rstrip() for line in content.summary_detailed.split("\n"))
+        lines += [quoted, ""]
     elif content.summary_brief:
         lines += [f"> {content.summary_brief}", ""]
     if content.full_text:

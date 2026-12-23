@@ -25,7 +25,7 @@ from app.utils.logging import get_logger, sanitize_log
 logger = get_logger(__name__)
 
 # v2: summaries in the article's language (#248).
-PROMPT_VERSION = "summarize-v2"
+PROMPT_VERSION = "summarize-v3"
 _MAX_ATTEMPTS = 3
 
 Clock = Callable[[], float]

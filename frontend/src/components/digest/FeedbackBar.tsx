@@ -71,7 +71,7 @@ export function FeedbackBar({ contentItemId, topics, onFeedback }: FeedbackBarPr
         onClick={() => rate(1)}
         title="Helpful"
         aria-label="Helpful"
-        className={`flex h-8 w-8 items-center justify-center rounded-md border text-sm transition-colors ${
+        className={`flex h-11 w-11 items-center sm:h-9 sm:w-9 justify-center rounded-md border text-sm transition-colors ${
           rated === 1
             ? "state-positive"
             : "border-stone-200 text-stone-600 hover:bg-stone-50 dark:border-stone-700 dark:text-stone-300 dark:hover:bg-stone-800"
@@ -83,7 +83,7 @@ export function FeedbackBar({ contentItemId, topics, onFeedback }: FeedbackBarPr
         onClick={() => rate(-1)}
         title="Not helpful"
         aria-label="Not helpful"
-        className={`flex h-8 w-8 items-center justify-center rounded-md border text-sm transition-colors ${
+        className={`flex h-11 w-11 items-center sm:h-9 sm:w-9 justify-center rounded-md border text-sm transition-colors ${
           rated === -1
             ? "state-negative"
             : "border-stone-200 text-stone-600 hover:bg-stone-50 dark:border-stone-700 dark:text-stone-300 dark:hover:bg-stone-800"
@@ -95,7 +95,7 @@ export function FeedbackBar({ contentItemId, topics, onFeedback }: FeedbackBarPr
         onClick={save}
         title="Save for later"
         aria-label="Save for later"
-        className={`flex h-8 items-center gap-1 rounded-md border px-2.5 text-xs font-medium transition-colors ${
+        className={`flex h-11 items-center gap-1 rounded-md border px-3 text-sm sm:h-9 font-medium transition-colors ${
           saved
             ? "state-accent"
             : "border-stone-200 text-stone-600 hover:bg-stone-50 dark:border-stone-700 dark:text-stone-300 dark:hover:bg-stone-800"
@@ -116,7 +116,7 @@ export function FeedbackBar({ contentItemId, topics, onFeedback }: FeedbackBarPr
           <button
             onClick={() => quickAdjust("boost")}
             title={`More like this (${topTopic})`}
-            className={`flex h-8 items-center gap-1 rounded-md border px-2.5 text-xs font-medium transition-colors ${
+            className={`flex h-11 items-center gap-1 rounded-md border px-3 text-sm sm:h-9 font-medium transition-colors ${
               quickAdjusted === "boost"
                 ? "state-positive"
                 : "border-stone-200 text-stone-600 hover:bg-stone-50 dark:border-stone-700 dark:text-stone-300 dark:hover:bg-stone-800"
@@ -127,7 +127,7 @@ export function FeedbackBar({ contentItemId, topics, onFeedback }: FeedbackBarPr
           <button
             onClick={() => quickAdjust("suppress")}
             title={`Less like this (${topTopic})`}
-            className={`flex h-8 items-center gap-1 rounded-md border px-2.5 text-xs font-medium transition-colors ${
+            className={`flex h-11 items-center gap-1 rounded-md border px-3 text-sm sm:h-9 font-medium transition-colors ${
               quickAdjusted === "suppress"
                 ? "state-negative"
                 : "border-stone-200 text-stone-600 hover:bg-stone-50 dark:border-stone-700 dark:text-stone-300 dark:hover:bg-stone-800"
@@ -145,7 +145,7 @@ export function FeedbackBar({ contentItemId, topics, onFeedback }: FeedbackBarPr
             <button
               key={r.value}
               onClick={() => rateWithReason(r.value)}
-              className="rounded-full border border-stone-200 bg-stone-50 px-2.5 py-1 text-xs transition-colors hover:border-stone-300 dark:border-white/10 dark:bg-white/[0.03] dark:hover:border-white/30"
+              className="rounded-full border border-stone-200 bg-stone-50 min-h-9 px-3 py-1 text-sm transition-colors hover:border-stone-300 dark:border-white/10 dark:bg-white/[0.03] dark:hover:border-white/30"
             >
               {r.label}
             </button>

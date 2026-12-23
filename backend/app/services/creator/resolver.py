@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import html as html_lib
 import re
 import uuid
 from dataclasses import dataclass
@@ -45,8 +46,8 @@ PLATFORM_DOMAINS = {
 #
 # `tracking_tier`:
 #   - "fully_tracked": reliable public RSS / feed exists; we ingest new posts.
-#   - "best_effort":   a feed may exist (e.g. podcast via iTunes lookup) but is
-#                      not guaranteed; surfacing content depends on resolution.
+#   - "best_effort":   works through a bridge (X via the operator's RSSHub) that
+#                      can stop answering at any time.
 #   - "unsupported":   no reliable public feed (closed platform API). We store
 #                      the profile but warn the user it won't auto-track.
 # `display_label`: short UI label for the platform chip.
@@ -63,16 +64,29 @@ PLATFORM_CAPABILITIES: dict[str, dict[str, str]] = {
     "bluesky": {"tracking_tier": "fully_tracked", "display_label": "Bluesky"},
     "mastodon": {"tracking_tier": "fully_tracked", "display_label": "Mastodon"},
     "github": {"tracking_tier": "fully_tracked", "display_label": "GitHub"},
-    "blog": {"tracking_tier": "best_effort", "display_label": "Blog / Site"},
-    "podcast": {"tracking_tier": "best_effort", "display_label": "Podcast"},
+    # Followed through the site's or show's own feed, which is found and
+    # checked when it is added; a page without one gets a warning instead.
+    "blog": {"tracking_tier": "fully_tracked", "display_label": "Blog / Site"},
+    "podcast": {"tracking_tier": "fully_tracked", "display_label": "Podcast"},
     "twitter": {"tracking_tier": "unsupported", "display_label": "Twitter / X"},
     "linkedin": {"tracking_tier": "unsupported", "display_label": "LinkedIn"},
 }
 
 
+def platform_capabilities() -> dict[str, dict[str, str]]:
+    """PLATFORM_CAPABILITIES for this instance: X is followed through RSSHub
+    when the operator runs one (docs/CONFIGURATION.md), else not at all."""
+    from app.services.ingestion.rsshub import configured_base
+
+    if not configured_base():
+        return PLATFORM_CAPABILITIES
+    twitter = {**PLATFORM_CAPABILITIES["twitter"], "tracking_tier": "best_effort"}
+    return {**PLATFORM_CAPABILITIES, "twitter": twitter}
+
+
 def get_platform_tier(platform: str) -> str:
     """Return the tracking tier for a platform; defaults to best_effort."""
-    return PLATFORM_CAPABILITIES.get(platform, {}).get("tracking_tier", "best_effort")
+    return platform_capabilities().get(platform, {}).get("tracking_tier", "best_effort")
 
 
 @dataclass
@@ -130,34 +144,61 @@ def _extract_title(html: str) -> str:
     return match.group(1).strip() if match else "Unknown Creator"
 
 
-async def _lookup_podcast_feed(show_name: str) -> str | None:
-    """Use the free, no-auth iTunes Search API to resolve a podcast RSS feed.
+_PODCAST_TITLE_TAIL = re.compile(
+    r"\s*(?:[|•·-]|\u2013|\u2014)\s*(?:podcast on spotify|spotify|apple podcasts?|podcast)\s*$|"
+    r"\s+(?:podcast series|on apple podcasts)\s*$",
+    re.I,
+)
 
-    Returns the first podcast result's feedUrl, if any. This is the standard
-    mechanism for discovering podcast RSS from a show name (Spotify shows have
-    no public RSS of their own, but the same show almost always exists in
-    Apple's directory with a real feedUrl).
+
+def podcast_show_name(page_title: str) -> str:
+    """The show's name from its page title ("Oxide and Friends | Podcast on Spotify")."""
+    name = html_lib.unescape(page_title).replace("\u200e", "").strip()
+    while (shorter := _PODCAST_TITLE_TAIL.sub("", name)) != name:
+        name = shorter
+    return name
+
+
+def _same_show(wanted: str, found: str) -> bool:
+    if wanted.strip().casefold() == found.strip().casefold():
+        return True
+    a, b = (re.sub(r"\W+|\bthe\b|\bpodcast\b", "", t.lower()) for t in (wanted, found))
+    return bool(a and b) and (a == b or (min(len(a), len(b)) >= 6 and (a in b or b in a)))
+
+
+async def _lookup_podcast_feed(show_name: str, page_url: str = "") -> str | None:
+    """Use the free, no-auth iTunes API to resolve a podcast RSS feed.
+
+    An Apple Podcasts link carries the show's id, which gives its exact feed.
+    Otherwise (Spotify shows have no public RSS of their own) the show is
+    looked up by name, and only a result with that name is used: the first
+    hit for a common name is often a different show.
     """
-    if not show_name:
+    apple_id = re.search(r"podcasts\.apple\.com/.*?/id(\d+)", page_url)
+    if apple_id:
+        endpoint, params = "lookup", {"id": apple_id.group(1), "entity": "podcast"}
+    elif show_name:
+        endpoint, params = "search", {"term": show_name, "entity": "podcast", "limit": "5"}
+    else:
         return None
     try:
         async with httpx.AsyncClient(timeout=15) as client:
             resp = await client.get(
-                "https://itunes.apple.com/search",
-                params={"term": show_name, "entity": "podcast", "limit": 1},
+                f"https://itunes.apple.com/{endpoint}",
+                params=params,
                 headers={"User-Agent": "Weirling/1.0"},
             )
-            data = resp.json()
-            results = data.get("results") or []
-            if results:
-                feed = results[0].get("feedUrl")
-                if feed:
-                    try:
-                        validate_public_url(feed)
-                    except UnsafeURLError:
-                        logger.warning("iTunes feed URL failed the public-URL check")
-                        return None
-                    return feed
+            for result in resp.json().get("results") or []:
+                feed = result.get("feedUrl")
+                name = result.get("collectionName")
+                if not feed or (not apple_id and name and not _same_show(show_name, name)):
+                    continue
+                try:
+                    validate_public_url(feed)
+                except UnsafeURLError:
+                    logger.warning("iTunes feed URL failed the public-URL check")
+                    return None
+                return feed
     except Exception as e:
         logger.warning(f"iTunes podcast lookup failed for '{sanitize_log(show_name)}': {e}")
     return None
@@ -237,7 +278,7 @@ def _autodiscover_feed_url(
         return None, (
             f"{PLATFORM_CAPABILITIES[platform]['display_label']} provides no public RSS feed. "
             "Weirling cannot automatically track new posts from this profile. "
-            "Consider adding the creator's Substack, newsletter, blog, Bluesky, or Mastodon instead."
+            "Add the same person's newsletter, blog, YouTube, Bluesky, or Mastodon instead."
         )
 
     # Generic blog: try RSS autodiscovery from the page's <link> tags.
@@ -292,9 +333,22 @@ async def resolve_creator(
                 primary_platform, name_or_url, html or ""
             )
 
+        if primary_platform == "twitter":
+            # Only when this instance runs an RSSHub that answers for X.
+            from app.services.ingestion.discover import confirmed_rsshub_feed
+
+            feed_url = await confirmed_rsshub_feed(name_or_url)
+            feed_warning = None if feed_url else feed_warning
+
         # Best-effort podcast lookup via iTunes Search API.
         if primary_platform == "podcast" and not feed_url:
-            feed_url = await _lookup_podcast_feed(display_name)
+            display_name = podcast_show_name(display_name)
+            feed_url = await _lookup_podcast_feed(display_name, name_or_url)
+            if not feed_url:
+                # A podcast host's link can be the feed itself.
+                from app.services.ingestion.discover import best_feed_url
+
+                feed_url = await best_feed_url(name_or_url, html=html or "")
             if not feed_url:
                 feed_warning = (
                     "Could not resolve a podcast RSS feed for this show. "

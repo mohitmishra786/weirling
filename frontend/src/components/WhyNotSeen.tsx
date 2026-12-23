@@ -33,7 +33,7 @@ export function WhyNotSeen({ contentId }: { contentId: string }) {
         type="button"
         onClick={toggle}
         aria-expanded={open}
-        className="text-xs font-medium text-stone-500 underline-offset-2 hover:underline dark:text-stone-400"
+        className="min-h-11 text-sm font-medium text-stone-500 underline-offset-2 hover:underline dark:text-stone-400"
       >
         Why didn&apos;t I see this?
       </button>

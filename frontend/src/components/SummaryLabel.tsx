@@ -8,16 +8,21 @@ const LABELS: Record<string, { text: string; title: string }> = {
   },
 };
 
-export function SummaryLabel({ source, fromTranscript = false }: { source?: string | null; fromTranscript?: boolean }) {
+export function summaryLabel(source?: string | null, fromTranscript = false) {
   const base = source ? LABELS[source] : undefined;
   if (!base) return null;
   // Episodes summarized from their own published transcript (#252).
-  const label = fromTranscript
+  return fromTranscript
     ? { text: `${base.text} · transcript`, title: `${base.title} Based on the episode's published transcript.` }
     : base;
+}
+
+export function SummaryLabel({ source, fromTranscript = false }: { source?: string | null; fromTranscript?: boolean }) {
+  const label = summaryLabel(source, fromTranscript);
+  if (!label) return null;
   return (
     <span
-      className="mr-2 inline-block rounded bg-stone-100 px-1.5 py-0.5 align-middle font-sans text-[10px] font-semibold uppercase tracking-wide not-italic text-stone-500 dark:bg-stone-800 dark:text-stone-400"
+      className="inline-block rounded bg-stone-800 px-1.5 py-0.5 align-middle font-sans text-xs font-medium not-italic text-stone-300"
       title={label.title}
     >
       {label.text}

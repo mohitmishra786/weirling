@@ -61,6 +61,7 @@ async def seed(session, *, password: str) -> dict:
     from app.models.user import User
     from app.services.digest.builder import build_digest
     from app.services.interest_graph.updater import update_from_interaction
+    from app.services.summarization.extractive import extractive_text
     from app.utils.embeddings import get_embedding_service
 
     data = json.loads(DATA.read_text())
@@ -139,6 +140,7 @@ async def seed(session, *, password: str) -> dict:
             title=art["title"],
             author=art["author"],
             summary_brief=art["summary"],
+            summary_detailed=extractive_text(art["title"], body)[1],
             summary_source="extractive",
             full_text=body,
             topic_clusters=[topic],

@@ -21,6 +21,8 @@ function ensureLinkHook(): void {
       node.setAttribute('rel', 'noopener noreferrer');
       node.setAttribute('target', '_blank');
     }
+    // Wide code scrolls sideways: let the keyboard reach it.
+    if (node.tagName === 'PRE') node.setAttribute('tabindex', '0');
   });
   hooked = true;
 }

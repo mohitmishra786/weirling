@@ -13,15 +13,19 @@
  * .prose-reader container styled by globals.css. The container is scoped so
  * only article HTML is affected, never the app chrome.
  */
+import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { Play } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
 
 import { useReadingTelemetry } from "../../../../lib/useReadingTelemetry";
 import { api } from "../../../../lib/api";
 import { sanitizeHtml } from "../../../../lib/sanitize";
 import type { ContentItemFull } from "../../../../lib/types";
 import { FeedbackBar } from "../../../../components/digest/FeedbackBar";
-import { SummaryLabel } from "../../../../components/SummaryLabel";
+import { adjustableTopics } from "../../../../components/digest/ContentCard";
+import { SummaryPanel } from "../../../../components/reader/SummaryPanel";
+import { articleToHtml, isVideo } from "../../../../lib/article";
 import { NoTextFallback } from "../../../../components/reader/NoTextFallback";
 import { GotItToast } from "../../../../components/reader/GotItToast";
 
@@ -36,8 +40,10 @@ export default function ReaderPage() {
   const [theme, setTheme] = useState<"light" | "sepia" | "dark">("light");
   const [savedQuick, setSavedQuick] = useState(false);
   const [ratedQuick, setRatedQuick] = useState<number | null>(null);
+  // Bumped when the article is rated elsewhere, so the buttons reload it.
+  const [ratingVersion, setRatingVersion] = useState(0);
   // j/k navigation order from the latest digest.
-  const digestOrderRef = useRef<string[]>([]);
+  const [digestOrder, setDigestOrder] = useState<string[]>([]);
 
   const { snapshot, sentinelRef } = useReadingTelemetry({
     contentItemId: id,
@@ -58,16 +64,20 @@ export default function ReaderPage() {
     api.digest
       .latest()
       .then((d) => {
-        digestOrderRef.current = d.items
-          .slice()
-          .sort((a, b) => a.position - b.position)
-          .map((i) => i.content_item_id);
+        setDigestOrder(
+          d.items
+            .slice()
+            .sort((a, b) => a.position - b.position)
+            .map((i) => i.content_item_id),
+        );
       })
       .catch(() => {});
   }, [id]);
 
   useEffect(() => {
-    const storedFont = Number(window.localStorage.getItem("reader-font-step"));
+    const savedFont = window.localStorage.getItem("reader-font-step");
+    // Number(null) is 0, which gave everyone the small size by default.
+    const storedFont = savedFont === null ? 1 : Number(savedFont);
     const storedTheme = window.localStorage.getItem("reader-theme");
     queueMicrotask(() => {
       if (storedFont >= 0 && storedFont <= 2) setFontStep(storedFont);
@@ -99,15 +109,16 @@ export default function ReaderPage() {
     setRatedQuick(rating);
     await api.feedback
       .interaction({ content_item_id: item.id, explicit_rating: rating })
+      .then(() => setRatingVersion((v) => v + 1))
       .catch(() => {});
   };
 
+  const place = digestOrder.indexOf(id);
+  const previousId = place > 0 ? digestOrder[place - 1] : undefined;
+  const nextId = place >= 0 ? digestOrder[place + 1] : undefined;
   const stepItem = (dir: 1 | -1) => {
-    const order = digestOrderRef.current;
-    const idx = order.indexOf(id);
-    if (idx === -1) return;
-    const next = order[idx + dir];
-    if (next) router.push(`/read/${next}`);
+    const target = dir === 1 ? nextId : previousId;
+    if (target) router.push(`/read/${target}`);
   };
 
   // Keyboard shortcuts (UX-05): j/k next/prev digest item, o original,
@@ -141,7 +152,7 @@ export default function ReaderPage() {
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [id, item]);
+  }, [id, item, digestOrder]);
 
   const progressPct = Math.round(snapshot.readingProgressPct * 100);
 
@@ -149,29 +160,20 @@ export default function ReaderPage() {
   // Colours come from the surface class (#316); the default follows the OS.
   const surface =
     theme === "dark" ? "reader-surface-dark" : theme === "sepia" ? "reader-surface-sepia" : "";
-  const fontSizes = ["text-[15px]", "text-[17px]", "text-[19px]"];
+  const fontSizes = [
+    "text-[16px] lg:text-[17px]",
+    "text-[18px] lg:text-[20px]",
+    "text-[21px] lg:text-[23px]",
+  ];
 
-  // Prepare the article body. full_text may be HTML or plain text; wrap plain
-  // text in <p> tags so the prose-reader styles apply consistently.
   const fullText = item?.full_text;
-  const articleHtml = useMemo(() => {
-    if (!fullText) return "";
-    const text = fullText.trim();
-    let html: string;
-    // If it already contains HTML block tags, render as-is.
-    if (/<(?:p|div|h[1-6]|ul|ol|blockquote|figure|pre|table)\b/i.test(text)) {
-      html = text;
-    } else {
-      // Otherwise treat as plain text: split on blank lines into paragraphs.
-      html = text
-        .split(/\n{2,}/)
-        .map((p) => `<p>${p.trim().replace(/\n/g, "<br/>")}</p>`)
-        .join("");
-    }
-    // Sanitize before it reaches dangerouslySetInnerHTML (audit 06-7): ingested
-    // article HTML can carry <script>/onerror/javascript: payloads.
-    return sanitizeHtml(html);
-  }, [fullText]);
+  const title = item?.title ?? "";
+  // Sanitized before it reaches dangerouslySetInnerHTML (audit 06-7): ingested
+  // article HTML can carry <script>/onerror/javascript: payloads.
+  const articleHtml = useMemo(
+    () => (fullText ? sanitizeHtml(articleToHtml(fullText, title)) : ""),
+    [fullText, title],
+  );
 
   if (error) {
     return (
@@ -208,44 +210,39 @@ export default function ReaderPage() {
   const controls = (
     <div className="flex flex-wrap items-center gap-2 text-xs">
       <span className="text-stone-500 dark:text-stone-400">Text</span>
-      <button onClick={() => adjustFont(fontStep - 1)} className="btn-secondary min-h-9 min-w-9 px-2 py-1" aria-label="Smaller text">
+      <button onClick={() => adjustFont(fontStep - 1)} className="btn-secondary min-h-11 min-w-11 px-2 py-1 sm:min-h-9 sm:min-w-9" aria-label="A− Smaller text">
         A−
       </button>
-      <button onClick={() => adjustFont(fontStep + 1)} className="btn-secondary min-h-9 min-w-9 px-2 py-1" aria-label="Larger text">
+      <button onClick={() => adjustFont(fontStep + 1)} className="btn-secondary min-h-11 min-w-11 px-2 py-1 sm:min-h-9 sm:min-w-9" aria-label="A+ Larger text">
         A+
       </button>
-      <button onClick={cycleTheme} className="btn-secondary min-h-9 px-2.5 py-1 capitalize" aria-label="Change reading surface">
+      <button onClick={cycleTheme} className="btn-secondary min-h-11 px-3 py-1 capitalize sm:min-h-9" title="Change the reading surface">
         {/* "light" is the app's own (dark) surface since #159 */}
         {theme === "light" ? "Default" : theme}
       </button>
     </div>
   );
 
-  const summary = item.summary_detailed ? (
-    <>
-      <SummaryLabel source={item.summary_source} fromTranscript={Boolean(item.transcript_url)} />
-      {item.summary_detailed}
-    </>
-  ) : null;
+  const video = isVideo(item.url);
 
   return (
     // Laptop and up: the article at a readable measure plus a sticky side
     // panel (summary, controls, progress, source). Phones and tablets: one
     // column, with the summary under the title.
-    <div className="mx-auto grid max-w-6xl gap-x-12 pb-32 pt-6 sm:pt-8 lg:grid-cols-[minmax(0,1fr)_18rem] xl:grid-cols-[minmax(0,1fr)_20rem]">
+    <div className="grid gap-x-10 pb-6 lg:grid-cols-[minmax(0,1fr)_minmax(20rem,32%)] xl:gap-x-14">
       {/* Sticky reading-progress bar — prism gradient reflects genuine progress */}
       <div className="fixed left-0 right-0 top-0 z-50 h-1 bg-transparent">
         <div
-          className="reading-progress h-full transition-all duration-300"
+          className="reading-progress h-full transition-[width] duration-300"
           style={{ width: `${progressPct}%` }}
         />
       </div>
 
-      <article className="mx-auto w-full min-w-0 max-w-reading lg:mx-0 lg:max-w-[46rem] lg:justify-self-end">
+      <article className="mx-auto w-full min-w-0 max-w-[60rem] lg:mx-0">
         <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
           <button
             onClick={() => router.back()}
-            className="min-h-9 text-sm text-stone-500 transition-colors hover:text-stone-900 dark:text-stone-400 dark:hover:text-stone-100"
+            className="-ml-2 min-h-11 px-2 text-base text-stone-500 transition-colors hover:text-stone-900 dark:text-stone-400 dark:hover:text-stone-100"
           >
             ← Back
           </button>
@@ -254,8 +251,8 @@ export default function ReaderPage() {
         </div>
 
         {/* Article header */}
-        <header className="mb-8 border-b border-stone-200 pb-6 dark:border-white/10">
-          <h1 className={`break-words font-serif text-[1.75rem] font-bold leading-tight tracking-tight sm:text-3xl md:text-4xl ${fontSizes[fontStep] === fontSizes[0] ? "md:text-3xl" : ""}`}>
+        <header className="mb-6 border-b border-stone-200 pb-6 sm:mb-8 dark:border-white/10">
+          <h1 className={`text-balance break-words font-serif text-[1.75rem] font-bold leading-tight tracking-tight sm:text-3xl md:text-4xl ${fontSizes[fontStep] === fontSizes[0] ? "md:text-3xl" : ""}`}>
             {item.title}
           </h1>
 
@@ -263,10 +260,10 @@ export default function ReaderPage() {
             {item.author && (
               <span className="font-medium text-stone-700 dark:text-stone-300">{item.author}</span>
             )}
-            {item.reading_time_minutes && (
+            {(video || item.reading_time_minutes) && (
               <>
                 {item.author && <span className="text-stone-300">·</span>}
-                <span>{item.reading_time_minutes} min read</span>
+                <span>{video ? "Video" : `${item.reading_time_minutes} min read`}</span>
               </>
             )}
             {item.published_at && (
@@ -277,12 +274,15 @@ export default function ReaderPage() {
             )}
           </div>
 
-          {/* AI summary deck — the editorial "standfirst"; side panel on laptops */}
-          {summary && (
-            <p className="deck mt-5 border-l-2 border-prism-600 pl-4 [overflow-wrap:anywhere] font-serif text-base leading-relaxed text-stone-600 sm:text-lg lg:hidden dark:text-stone-300">
-              {summary}
-            </p>
+          {video && (
+            <a href={item.url} target="_blank" rel="noopener noreferrer" className="btn-primary mt-5 min-h-11 px-5">
+              <Play className="h-4 w-4" aria-hidden="true" />
+              Watch the video
+            </a>
           )}
+
+          {/* First thing under the title on phones; side panel on laptops */}
+          <SummaryPanel item={item} className="mt-5 lg:hidden" />
         </header>
 
         {/* Article body — rendered HTML in a scoped, typographically-styled container */}
@@ -294,10 +294,15 @@ export default function ReaderPage() {
 
         {/* Reached-end sentinel — intersecting floors completion at 0.95 */}
         <div ref={sentinelRef} aria-hidden style={{ height: 1 }} />
-        {snapshot.reachedEnd && !toastClosed && item.topic_clusters?.[0] && (
+        {snapshot.reachedEnd && !toastClosed && (
           <GotItToast
-            topic={item.topic_clusters[0]}
+            contentItemId={item.id}
+            topic={adjustableTopics(item)?.[0]}
             activeTimeMs={snapshot.activeTimeMs}
+            onRated={(rating) => {
+              setRatedQuick(rating);
+              setRatingVersion((v) => v + 1);
+            }}
             onClose={() => setToastClosed(true)}
           />
         )}
@@ -308,14 +313,15 @@ export default function ReaderPage() {
             href={item.url}
             target="_blank"
             rel="noopener noreferrer"
-            className="break-all text-sm font-medium text-prism-600 hover:text-prism-700 dark:text-prism-300 dark:hover:text-prism-200"
+            className="inline-flex min-h-11 items-center break-all text-base font-medium text-prism-600 hover:text-prism-700 dark:text-prism-300 dark:hover:text-prism-200"
           >
             View original at {safeHostname(item.url)} →
           </a>
           <div className="mt-6">
             <FeedbackBar
+              key={ratingVersion}
               contentItemId={item.id}
-              topics={item.topic_clusters}
+              topics={adjustableTopics(item)}
             />
             {(savedQuick || ratedQuick !== null) && (
               <p className="mt-2 text-xs text-emerald-600" role="status">
@@ -326,16 +332,32 @@ export default function ReaderPage() {
               </p>
             )}
           </div>
+          {(previousId || nextId) && (
+            <nav aria-label="Digest" className="mt-8 grid grid-cols-2 gap-3">
+              {previousId ? (
+                <Link href={`/read/${previousId}`} className="btn-secondary min-h-12">
+                  ← Previous
+                </Link>
+              ) : (
+                <span />
+              )}
+              {nextId ? (
+                <Link href={`/read/${nextId}`} className="btn-primary min-h-12">
+                  Next in digest →
+                </Link>
+              ) : (
+                <Link href="/digest" className="btn-secondary min-h-12">
+                  Back to digest
+                </Link>
+              )}
+            </nav>
+          )}
         </footer>
       </article>
 
       <aside className="hidden lg:block" aria-label="About this article">
-        <div className="sticky top-24 space-y-5 pt-10">
-          {summary && (
-            <section className="card p-4">
-              <p className="text-sm leading-relaxed text-[var(--text-secondary)] [overflow-wrap:anywhere]">{summary}</p>
-            </section>
-          )}
+        <div className="sticky top-20 max-h-[calc(100vh-6rem)] space-y-4 overflow-y-auto pb-2 pt-1">
+          <SummaryPanel item={item} />
           <section className="card space-y-3 p-4 text-sm">
             <div>
               <div className="mb-1.5 flex justify-between text-xs text-stone-500 dark:text-stone-400">
@@ -351,7 +373,7 @@ export default function ReaderPage() {
               href={item.url}
               target="_blank"
               rel="noopener noreferrer"
-              className="block truncate font-medium text-prism-600 hover:text-prism-700 dark:text-prism-300 dark:hover:text-prism-200"
+              className="block truncate py-1.5 font-medium text-prism-600 hover:text-prism-700 dark:text-prism-300 dark:hover:text-prism-200"
             >
               View original at {safeHostname(item.url)} →
             </a>

@@ -36,7 +36,7 @@ export default function FeedPage() {
         </p>
       </header>
 
-      <div className="space-y-3">
+      <div className="card-grid">
         {items.map((item) => (
           <ContentCard
             key={item.content.id}
@@ -48,7 +48,7 @@ export default function FeedPage() {
       </div>
 
       {loading && (
-        <div className="space-y-3">
+        <div className="card-grid mt-4">
           {[1, 2].map((i) => (
             <div key={i} className="card p-5">
               <div className="skeleton mb-3 h-5 w-3/4 rounded" />

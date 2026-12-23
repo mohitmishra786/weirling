@@ -85,11 +85,30 @@ describe("ContentCard", () => {
     expect(screen.queryByRole("region", { name: "Why this is ranked here" })).not.toBeInTheDocument();
   });
 
-  it("toggles between the brief and detailed summary", async () => {
-    render(<ContentCard content={makeItem()} />);
+  it("opens and closes the key points", async () => {
+    render(<ContentCard content={makeItem({ summary_detailed: "The opening.\n\n- First point\n- Second point" })} />);
     expect(screen.getByText("A brief summary.")).toBeInTheDocument();
-    await userEvent.click(screen.getByRole("button", { name: "Show detailed takeaway" }));
-    expect(screen.getByText("A detailed takeaway.")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Show key points" }));
+    expect(screen.getByText("The opening.")).toBeInTheDocument();
+    expect(screen.getAllByRole("listitem").map((li) => li.textContent)).toEqual(["First point", "Second point"]);
+    await userEvent.click(screen.getByRole("button", { name: "Show less" }));
+    expect(screen.queryByText("First point")).not.toBeInTheDocument();
+  });
+
+  it("offers no key points when the summary is only one text", () => {
+    render(<ContentCard content={makeItem({ summary_detailed: "A brief summary." })} />);
+    expect(screen.queryByRole("button", { name: "Show key points" })).not.toBeInTheDocument();
+  });
+
+  it("does not repeat a headline that is just the title", () => {
+    render(<ContentCard content={makeItem({ summary_headline: "How compilers lower loops" })} />);
+    expect(screen.getAllByText("How compilers lower loops")).toHaveLength(1);
+  });
+
+  it("calls a video a video instead of giving it a reading time", () => {
+    render(<ContentCard content={makeItem({ url: "https://www.youtube.com/watch?v=1" })} />);
+    expect(screen.getByText("Video")).toBeInTheDocument();
+    expect(screen.queryByText(/min read/)).not.toBeInTheDocument();
   });
 
   it("navigates to the reader on title click", async () => {
@@ -111,7 +130,7 @@ describe("ContentCard", () => {
 
   it("labels quiet-day catch-up items", () => {
     render(<ContentCard content={makeItem()} signalBreakdown={{ fallback_reason: "quiet" }} />);
-    expect(screen.getByText(/Catch-up/)).toBeInTheDocument();
+    expect(screen.getByText("From the last two weeks")).toBeInTheDocument();
   });
 
   it("rates and saves through the feedback bar", async () => {
@@ -126,5 +145,10 @@ describe("ContentCard", () => {
     render(<ContentCard content={makeItem()} />);
     await userEvent.click(screen.getByTitle("More like this (compilers)"));
     expect(api.feedback.adjustInterests).toHaveBeenCalledWith("compilers", "boost");
+  });
+
+  it("does not offer to steer by the word pairs found without a model", () => {
+    render(<ContentCard content={makeItem({ summary_source: "extractive", topic_clusters: ["back basics"] })} />);
+    expect(screen.queryByText("More like this")).not.toBeInTheDocument();
   });
 });
