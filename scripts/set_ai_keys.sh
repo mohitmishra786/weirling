@@ -16,14 +16,14 @@ OPENAI_MODEL_ID=gpt-6-luna
 GROQ_MODEL=openai/gpt-oss-120b
 changed=0
 
-set_env() {  # set_env NAME VALUE
+set_env() {  # set_env NAME VALUE. A failed write (a full disk) leaves .env as it was.
   local tmp
-  tmp="$(mktemp .env.XXXXXX)"
+  tmp="$(mktemp .env.XXXXXX)" || exit 1
   NAME="$1" VALUE="$2" awk '
     index($0, ENVIRON["NAME"] "=") == 1 { if (!done) print ENVIRON["NAME"] "=" ENVIRON["VALUE"]; done = 1; next }
     { print }
-    END { if (!done) print ENVIRON["NAME"] "=" ENVIRON["VALUE"] }' .env > "$tmp"
-  mv "$tmp" .env
+    END { if (!done) print ENVIRON["NAME"] "=" ENVIRON["VALUE"] }' .env > "$tmp" \
+    && mv "$tmp" .env || { rm -f "$tmp"; echo "Could not write .env. Nothing was changed."; exit 1; }
 }
 
 # try_key PROVIDER KEY: the key goes to curl on stdin, never on a command line.
@@ -78,6 +78,7 @@ ask() {  # ask PROVIDER ENV_NAME
 
 ask Claude ANTHROPIC_API_KEY && set_env ANTHROPIC_MODEL "$CLAUDE_MODEL"
 if ask OpenAI OPENAI_API_KEY; then
+  set_env OPENAI_BASE_URL https://api.openai.com/v1
   set_env OPENAI_MODEL "$OPENAI_MODEL_ID"
   set_env OPENAI_FALLBACK_ENABLED true
 fi
@@ -89,6 +90,10 @@ fi
 [ "$changed" = 1 ] || { echo "Nothing changed."; exit 0; }
 set_env LLM_ORDER claude,openai,llm
 
+if ! docker compose ps --services --status running </dev/null | grep -qx backend; then
+  echo "Saved. Restart Weirling to use the new keys."
+  exit 0
+fi
 echo "Restarting the app (about a minute)..."
 docker compose up -d --no-build --pull never --wait backend </dev/null
 docker compose up -d --no-build --pull never --wait worker-scrape worker-embed worker-digest beat </dev/null

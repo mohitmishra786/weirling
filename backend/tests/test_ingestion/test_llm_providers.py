@@ -362,3 +362,12 @@ async def test_an_openai_account_without_credit_is_paused_not_retried():
     assert calls["n"] == 1 and client.cooling_down
     clock.t += 1801
     assert not client.cooling_down
+
+
+@pytest.mark.asyncio
+async def test_an_empty_answer_goes_to_the_next_provider():
+    def reply(text: str):
+        return lambda _: httpx.Response(200, json={"choices": [{"message": {"content": text}}]})
+
+    chain = ProviderChain([Link("openai", _groq(reply(""))), Link("llm", _groq(reply("hello")))])
+    assert await chain.complete(model="m", messages=[{"role": "user", "content": "x"}]) == "hello"

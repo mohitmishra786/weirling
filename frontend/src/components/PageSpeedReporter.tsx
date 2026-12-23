@@ -21,22 +21,22 @@ export function PageSpeedReporter() {
     let apiSent = false;
     const send = () => {
       if (document.visibilityState !== "hidden") return;
-      // The browser reports final values on this same event; let those run first.
-      setTimeout(() => {
-        const calls = apiSent
-          ? []
-          : performance
-              .getEntriesByType("resource")
-              .filter((entry) => entry.name.startsWith(`${API_BASE}/api/`) && entry.name !== ENDPOINT)
-              .map((entry) => entry.duration);
-        apiSent = true;
-        const measurements = speed.take(calls);
-        if (measurements.length === 0) return;
-        navigator.sendBeacon?.(ENDPOINT, JSON.stringify({ route, device, measurements }));
-      }, 0);
+      const calls = apiSent
+        ? []
+        : performance
+            .getEntriesByType("resource")
+            .filter((entry) => entry.name.startsWith(`${API_BASE}/api/`) && entry.name !== ENDPOINT)
+            .map((entry) => entry.duration);
+      apiSent ||= calls.length > 0;
+      const measurements = speed.take(calls);
+      if (measurements.length === 0) return;
+      navigator.sendBeacon?.(ENDPOINT, JSON.stringify({ route, device, measurements }));
     };
-    document.addEventListener("visibilitychange", send);
-    return () => document.removeEventListener("visibilitychange", send);
+    // On window, so the final values, reported by listeners on document during
+    // this same event, are in. Sending later could lose them: a closing page
+    // runs no more timers.
+    window.addEventListener("visibilitychange", send);
+    return () => window.removeEventListener("visibilitychange", send);
   }, []);
 
   return null;

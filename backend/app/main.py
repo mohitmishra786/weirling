@@ -36,18 +36,10 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
         app.state.embeddings = None
 
     # Verify DB connection
-    db_ok = False
-    try:
-        from sqlalchemy import text
+    from app.database import ping_database
 
-        from app.database import engine
-
-        async with engine.connect() as conn:
-            await conn.execute(text("SELECT 1"))
-        db_ok = True
-        logger.info("Database connection: OK")
-    except Exception as e:
-        logger.error(f"Database connection failed: {e}")
+    db_ok = await ping_database()
+    logger.info(f"Database connection: {'OK' if db_ok else 'FAILED'}")
 
     # Verify Redis connection
     redis_ok = False
@@ -70,7 +62,6 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
         except Exception as e:
             logger.warning(f"Instance settings not loaded: {type(e).__name__}")
 
-    app.state.db_ok = db_ok
     app.state.redis_ok = redis_ok
 
     yield
@@ -89,21 +80,9 @@ def create_app() -> FastAPI:
         lifespan=lifespan,
     )
 
-    origins = [settings.frontend_url]
-    for extra in settings.cors_extra_origins.split(","):
-        extra = extra.strip()
-        if extra and extra not in origins:
-            origins.append(extra)
-    # Local dev serves the UI on 3000 (next dev) and 3001 (compose). Production
-    # is exactly FRONTEND_URL plus CORS_EXTRA_ORIGINS.
-    if settings.app_env == "development":
-        for local in ("http://localhost:3000", "http://localhost:3001"):
-            if local not in origins:
-                origins.append(local)
-
     app.add_middleware(
         CORSMiddleware,
-        allow_origins=origins,
+        allow_origins=settings.web_origins,
         allow_credentials=True,
         allow_methods=["*"],
         allow_headers=["*"],
@@ -168,16 +147,19 @@ def create_app() -> FastAPI:
     @app.get("/health")
     async def health() -> dict:
         # Redis carries rate limits, refresh tokens and webhook replay guards;
-        # report a live check so an outage shows as degraded (#156).
+        # report a live check so an outage shows as degraded (#156). The database
+        # is checked live too: outside monitors rely on this answer.
+        from app.database import ping_database
         from app.utils.cache import ping_redis
 
+        db_ok = await ping_database()
         try:
             redis_ok = await ping_redis()
         except Exception:
             redis_ok = False
         return {
-            "status": "ok" if redis_ok else "degraded",
-            "db": getattr(app.state, "db_ok", False),
+            "status": "ok" if redis_ok and db_ok else "degraded",
+            "db": db_ok,
             "redis": redis_ok,
             "llm": settings.llm_configured,
             "llm_model": settings.llm_model_label if settings.llm_configured else None,

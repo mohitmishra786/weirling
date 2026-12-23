@@ -168,7 +168,7 @@ async def deliver_digest(digest: Digest, user: User, session: AsyncSession) -> b
     settings = get_settings()
     preferences_url = f"{settings.frontend_url.rstrip('/')}/preferences"
     unsub_url = unsubscribe_url(user.id)
-    digest_url = f"{settings.frontend_url.rstrip('/')}/digest"
+    digest_url = f"{settings.frontend_url.rstrip('/')}/digest?id={digest.id}"
 
     # Build email HTML
     env = _get_jinja_env()
@@ -202,6 +202,8 @@ async def deliver_digest(digest: Digest, user: User, session: AsyncSession) -> b
     except Exception as e:
         logger.error(f"Failed to render digest email template: {e}")
         html_body = _fallback_html(user, sections)
+        if more_papers:
+            html_body += f'<p><a href="{escape(digest_url, quote=True)}">{_more_papers_line(more_papers)}</a></p>'
 
     # Plain text fallback
     text_body = _build_text_body(user, sections, preferences_url, unsub_url)

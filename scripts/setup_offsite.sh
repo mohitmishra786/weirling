@@ -16,7 +16,10 @@ CONF=/etc/weirling/offsite.env
 
 command -v restic >/dev/null || { sudo apt-get update -qq && sudo apt-get install -y -qq restic; }
 
-saved() { sudo sed -n "s/^$1=//p" "$CONF" 2>/dev/null | head -1; }
+saved() {  # nothing on the first run, when there is no file yet
+  sudo test -e "$CONF" || return 0
+  sudo sed -n "s/^$1=//p" "$CONF"
+}
 ask() {  # ask VARIABLE "question" PATTERN [hidden]
   local value old
   old="$(saved "$1")"

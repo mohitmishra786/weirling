@@ -127,8 +127,9 @@ Weirling can send data to the third-party services below when configured. See
 - **Postgres, Redis, Browserless:** run within the operator's own
   infrastructure (on the hosted service, at OVHcloud).
 
-**Where your data is:** the hosted service stores data in India. Email and
-AI summaries are processed in the United States. If you are outside these
+**Where your data is:** the hosted service stores data in India. Encrypted
+backups are held by Cloudflare, which may keep them in another country. Email
+and AI summaries are processed in the United States. If you are outside these
 countries (for example in the EU), your data is transferred there under these
 providers' data-processing terms.
 

@@ -570,6 +570,15 @@ class Settings(BaseSettings):
         )
 
     @property
+    def web_origins(self) -> list[str]:
+        """Where this instance's web app may run: FRONTEND_URL and CORS_EXTRA_ORIGINS."""
+        origins = [self.frontend_url, *self.cors_extra_origins.split(",")]
+        # Local dev serves the UI on 3000 (next dev) and 3001 (compose).
+        if self.app_env == "development":
+            origins += ["http://localhost:3000", "http://localhost:3001"]
+        return list(dict.fromkeys(o.strip().rstrip("/") for o in origins if o.strip()))
+
+    @property
     def openai_configured(self) -> bool:
         return bool(self.openai_fallback_enabled and self.openai_api_key and self.openai_model)
 

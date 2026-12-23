@@ -277,7 +277,13 @@ class LLMClient:
                     logger.warning("LLM response was not a chat completion: %s", e)
                     return None
                 usage = data.get("usage") if isinstance(data, dict) else None
-                await _record(True, tokens=int((usage or {}).get("total_tokens") or 0))
+                tokens = int((usage or {}).get("total_tokens") or 0)
+                if not text.strip():
+                    # A reasoning model can spend its whole budget thinking.
+                    logger.warning("LLM returned an empty answer")
+                    await _record(False, "empty answer", tokens=tokens)
+                    return None
+                await _record(True, tokens=tokens)
                 return text
 
             body = resp.text[:500]

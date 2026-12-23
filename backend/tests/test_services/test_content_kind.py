@@ -139,6 +139,7 @@ async def test_email_has_two_papers_and_links_to_the_rest(client, db_session):
     for body in (sent["html_body"], sent["text_body"]):
         assert [n for n in range(5) if f"Title {n}" in body] == [0, 1, 4]
         assert "2 more papers are in your digest" in body
+        assert "/digest?id=" in body
     assert "3 items ranked for you" in sent["html_body"]
 
 

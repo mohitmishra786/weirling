@@ -136,3 +136,23 @@ async def test_browser_page_speed_is_counted_without_identity(client, token):
     assert (await client.post(url, content=json.dumps(report))).status_code == 403
     assert (await client.post(url, content="{}", headers=origin)).status_code == 400
     assert (await client.post(url, content="x" * 3000, headers=origin)).status_code == 400
+
+
+@pytest.mark.asyncio
+async def test_health_checks_the_database_on_every_call(client, monkeypatch):
+    from app import database
+
+    async def down() -> bool:
+        return False
+
+    monkeypatch.setattr(database, "ping_database", down)
+    body = (await client.get("/health")).json()
+    assert body["db"] is False and body["status"] == "degraded"
+
+
+def test_web_origins_cover_extra_origins(monkeypatch):
+    s = get_settings()
+    monkeypatch.setattr(s, "app_env", "production")
+    monkeypatch.setattr(s, "frontend_url", "https://a.example/")
+    monkeypatch.setattr(s, "cors_extra_origins", " https://b.example, https://a.example")
+    assert s.web_origins == ["https://a.example", "https://b.example"]

@@ -70,3 +70,23 @@ async def get_db() -> AsyncGenerator[AsyncSession, None]:
             raise
         finally:
             await session.close()
+
+
+async def ping_database() -> bool:
+    """Does the database answer right now?"""
+    import asyncio
+
+    from sqlalchemy import text
+
+    from app.utils.logging import get_logger
+
+    async def ask() -> None:
+        async with engine.connect() as conn:
+            await conn.execute(text("SELECT 1"))
+
+    try:
+        await asyncio.wait_for(ask(), timeout=5)
+    except Exception as e:
+        get_logger(__name__).error(f"Database check failed: {type(e).__name__}")
+        return False
+    return True

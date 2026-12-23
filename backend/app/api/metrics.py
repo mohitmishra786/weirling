@@ -91,7 +91,7 @@ async def page_speed(request: Request) -> None:
     from app.services.metrics.prometheus import observe_page
 
     # Only this instance's own web app reports; anything else is noise.
-    if request.headers.get("origin") != get_settings().frontend_url.rstrip("/"):
+    if request.headers.get("origin") not in get_settings().web_origins:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Unknown origin")
     try:
         size = int(request.headers.get("content-length") or 0)
