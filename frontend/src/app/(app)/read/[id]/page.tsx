@@ -291,9 +291,10 @@ export default function ReaderPage() {
 
         {/* Reached-end sentinel — intersecting floors completion at 0.95 */}
         <div ref={sentinelRef} aria-hidden style={{ height: 1 }} />
-        {snapshot.reachedEnd && !toastClosed && adjustableTopics(item)?.[0] && (
+        {snapshot.reachedEnd && !toastClosed && (
           <GotItToast
-            topic={item.topic_clusters[0]}
+            contentItemId={item.id}
+            topic={adjustableTopics(item)?.[0]}
             activeTimeMs={snapshot.activeTimeMs}
             onClose={() => setToastClosed(true)}
           />
