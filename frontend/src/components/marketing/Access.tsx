@@ -48,3 +48,19 @@ export function InviteInstructions() {
     </>
   );
 }
+
+export function ReaderStudy() {
+  const state = useRegistration();
+  const [pack, setPack] = useState("");
+  useEffect(() => {
+    const code = new URLSearchParams(window.location.search).get("pack");
+    if (code && /^pack-[1-5]$/.test(code)) queueMicrotask(() => setPack(code));
+  }, []);
+  if (!state?.hosted || state.demo_mode || !(state.open || state.invite_required)) return null;
+  return <section className="mt-8">
+    <h2>Help test a ten-minute edition</h2>
+    <p>We’re looking for readers who use RSS or newsletters. Try two ways of choosing stories over two weeks, tell us what you missed and give a short daily rating. An optional walkthrough starts with your usual reader.</p>
+    <p>Participation is voluntary. Request details before deciding. Please leave feed URLs and private messages out of the email.</p>
+    <a href={`mailto:hello@weirling.com?subject=${encodeURIComponent("Reader study " + pack)}`}>Ask about the reader study</a>
+  </section>;
+}

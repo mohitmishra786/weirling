@@ -1,4 +1,4 @@
-import { InviteInstructions } from "../../components/marketing/Access";
+import { InviteInstructions, ReaderStudy } from "../../components/marketing/Access";
 import type { Metadata } from "next";
 import { MarketingShell } from "../../components/marketing/MarketingShell";
 
@@ -14,6 +14,7 @@ export default function Waitlist() {
       <article className="prose-reader">
         <h1>Get access to Weirling</h1>
         <InviteInstructions />
+        <ReaderStudy />
         <p>Already registered? <a href="/login">Sign in</a></p>
       </article>
     </MarketingShell>

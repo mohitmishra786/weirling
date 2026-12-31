@@ -41,8 +41,8 @@ feedback and scheduled mail on the new host. Keep an external health check.
 - [ ] Add **What did I miss?** with articles received, duplicates grouped,
   exclusions by reason and failed sources. Link to the chronological feed.
   Distinguish items omitted before scoring from lower-ranked items.
-- [ ] Check whether the three-newest-per-source limit hides earlier useful
-  work. Test a mix of recent and relevant items. Compare newest-first, source
+- [ ] Check whether the ten-newest-per-feed candidate limit hides earlier useful
+  work. Placement separately defaults to three per source. Test a mix of recent and relevant items. Compare newest-first, source
   priorities and personalization on the same eligible pool **before** ranked
   truncation. Report missed articles as well as completion.
 - [ ] Improve first-run import, mobile reading, a sample digest without login
@@ -54,7 +54,7 @@ skipped article without help. Confirm the same selection in email and web.
 
 ## 3. Test the product with real readers (weeks 5 to 8)
 
-Invite 20 people, observe ten current reading workflows and collect two weeks
+Follow the [reader study protocol](reader-study.md). Invite 20 people, observe ten current reading workflows and collect two weeks
 of feedback. Ask for one important missed story per reader. Track useful reads
 per ten minutes, reported misses, time to first useful digest and return visits.
 Count everyone invited separately from everyone who actually starts.
