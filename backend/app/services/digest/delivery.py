@@ -109,6 +109,68 @@ async def _clear_dead_notices(user_id, session: AsyncSession) -> None:
         source.dead_notice_pending = False
 
 
+HTML_LIMIT = 90_000
+
+
+def _render_edition(template, sections: dict, *, timed: bool, **context) -> tuple[str, dict, int]:
+    """Size the escaped, linked output, dropping whole cards only after compacting."""
+    from types import SimpleNamespace
+
+    def clip(value, limit):
+        return value[: limit - 1] + "…" if value and len(value) > limit else value
+
+    rows = [(name, row) for name, group in sections.items() for row in group]
+    count = min(3, len(rows)) if timed else len(rows)
+
+    def render(n, compact):
+        visible: dict[str, list] = {}
+        for index, (name, row) in enumerate(rows[:n]):
+            story = row["content"]
+            short = index > 0 and (compact or timed)
+            content = SimpleNamespace(
+                title=clip(story.title, 240),
+                author=clip(story.author, 80),
+                reading_time_minutes=story.reading_time_minutes,
+                summary_brief=clip(story.summary_brief, 110 if short else 480),
+                summary_source=story.summary_source,
+            )
+            visible.setdefault(name, []).append(
+                {
+                    **row,
+                    "content": content,
+                    "compact": short,
+                    "discovered_via": clip(row.get("discovered_via"), 120),
+                    "why_ranked": [clip(value, 160) for value in row["why_ranked"][:1]],
+                }
+            )
+        omitted = len(rows) - n
+        html = template.render(
+            **context,
+            sections=visible,
+            item_count=n,
+            omitted=omitted,
+            lead_title=clip(rows[0][1]["content"].title, 120) if n else None,
+        )
+        return html, visible, omitted
+
+    full = render(count, False)
+    if len(full[0].encode()) <= HTML_LIMIT:
+        return full
+    # Search on a prefix so no item moves ahead of another.
+    lo, hi = 0, count
+    best = None
+    while lo <= hi:
+        mid = (lo + hi) // 2
+        result = render(mid, True)
+        if len(result[0].encode()) <= HTML_LIMIT:
+            best, lo = result, mid + 1
+        else:
+            hi = mid - 1
+    if best is None:
+        raise ValueError("Digest footer alone exceeds email limit")
+    return best
+
+
 async def deliver_digest(digest: Digest, user: User, session: AsyncSession) -> bool:
     # Delivery is idempotent: a task retry (or a duplicate enqueue from the
     # build-recovery path) must not send a second email (CodeRabbit).
@@ -171,45 +233,47 @@ async def deliver_digest(digest: Digest, user: User, session: AsyncSession) -> b
     unsub_url = unsubscribe_url(user.id)
     digest_url = f"{settings.frontend_url.rstrip('/')}/digest?id={digest.id}"
 
-    # Build email HTML
-    env = _get_jinja_env()
+    budget = (digest.coverage or {}).get("budget")
+    notices = await _pending_dead_sources(user.id, session)
+    sources_url = f"{settings.frontend_url.rstrip('/')}/sources"
     try:
-        template = env.get_template("digest_email.html")
-        html_body = template.render(
+        template = _get_jinja_env().get_template("digest_email.html")
+        html_body, visible, omitted = _render_edition(
+            template,
+            sections,
+            timed=bool(budget),
             user=user,
             digest=digest,
-            sections=sections,
-            item_count=len(digest_items),
             more_papers=more_papers,
             digest_url=digest_url,
             generated_at=digest.generated_at.strftime("%B %d, %Y"),
             preferences_url=preferences_url,
             unsubscribe_url=unsub_url,
             physical_address=settings.email_physical_address,
-            # Inbox preview line (#217): the top story's title.
-            lead_title=next(
-                (
-                    row["content"].title
-                    for name in ("lead", "more")
-                    for row in sections.get(name, [])
-                ),
-                None,
-            ),
-            dead_sources=await _pending_dead_sources(user.id, session),
-            sources_url=f"{settings.frontend_url.rstrip('/')}/sources",
-            # 180px source shown at 28px: sharp on high-density screens.
+            dead_sources=[name[:100] for name in notices[:10]],
+            sources_url=sources_url,
             logo_url=f"{settings.frontend_url.rstrip('/')}/apple-touch-icon.png",
         )
-    except Exception as e:
-        logger.error(f"Failed to render digest email template: {e}")
-        html_body = _fallback_html(user, sections)
-        if more_papers:
-            html_body += f'<p><a href="{escape(digest_url, quote=True)}">{_more_papers_line(more_papers)}</a></p>'
+    except Exception:
+        logger.exception("Rendering failed, using minimal edition email")
+        visible, omitted = {}, len(digest_items)
+        html_body = (
+            f'<p><a href="{escape(digest_url)}">Read the full edition</a></p>'
+            f'<p><a href="{escape(sources_url)}">Check sources</a> · '
+            f'<a href="{escape(preferences_url)}">Manage preferences</a> · '
+            f'<a href="{escape(unsub_url)}">Unsubscribe</a></p>'
+            f'<p>{escape(settings.email_physical_address or "")}</p>'
+        )
+        if len(html_body.encode()) > HTML_LIMIT:
+            logger.error("Email footer configuration exceeds HTML limit")
+            return False
 
-    # Plain text fallback
-    text_body = _build_text_body(user, sections, preferences_url, unsub_url)
+    text_body = _build_text_body(user, visible, preferences_url, unsub_url)
     if more_papers:
-        text_body += f"\n{_more_papers_line(more_papers)}: {digest_url}"
+        text_body += f"\n{_more_papers_line(more_papers)}"
+    if omitted:
+        text_body += f"\n{omitted} more in this edition"
+    text_body += f"\nFull edition: {digest_url}\nCheck sources: {sources_url}\n{settings.email_physical_address or ''}"
 
     # RFC 8058 one-click unsubscribe + mailto fallback.
     extra_headers = {
@@ -217,7 +281,9 @@ async def deliver_digest(digest: Digest, user: User, session: AsyncSession) -> b
         "List-Unsubscribe-Post": "List-Unsubscribe=One-Click",
     }
 
-    subject = f"Your Weirling Digest: {digest.generated_at.strftime('%B %d, %Y')}"
+    count = len(digest_items) + more_papers
+    subject = f"Weirling · {count} {'pick' if count == 1 else 'picks'}"
+    subject += f" for your {budget} minutes" if budget else digest.generated_at.strftime(" · %b %d")
     success = await send_email(
         to=user.email,
         subject=subject,
@@ -279,6 +345,8 @@ def _build_text_body(
                 label = "AI summary: " if getattr(content, "summary_source", None) == "llm" else ""
                 lines.append(f"{label}{content.summary_brief}")
             lines.append(f"Read: {item_data['open_url']}")
+            if item_data.get("compact"):
+                continue
             lines.append(
                 f"Rate: Useful {item_data['up_url']}  ·  Not for me {item_data['down_url']}  ·  "
                 f"Save: {item_data['save_url']}"
