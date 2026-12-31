@@ -14,6 +14,7 @@ class DigestItemRead(BaseModel):
     id: uuid.UUID
     digest_id: uuid.UUID
     content_item_id: uuid.UUID
+    original_only: bool = False
     saved: bool = False
     explicit_rating: int | None = None
     position: int
@@ -31,6 +32,7 @@ class DigestRead(BaseModel):
     generated_at: datetime
     delivered_at: datetime | None
     delivery_method: str
+    coverage: dict | None = None
     section_counts: dict
     opened: bool
     total_items: int

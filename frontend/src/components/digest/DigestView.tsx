@@ -168,6 +168,15 @@ export function DigestView({ digest, userCreatedAt }: DigestViewProps) {
       document.removeEventListener("visibilitychange", report);
     };
   }, [digest.id, shown]);
+  const coverage = digest.coverage;
+  useEffect(() => {
+    const target = window.location.hash.slice(1);
+    if (!target.startsWith("story-")) return;
+    const card = document.getElementById(target);
+    card?.focus({preventScroll: true});
+    card?.scrollIntoView?.({block: "center"});
+  }, [digest.id]);
+
   const estimatedMinutes = digest.items.reduce((sum, { content, signal_breakdown }) => {
     const estimate = signal_breakdown?.edition_minutes;
     const minutes = typeof estimate === "number" ? estimate : content?.reading_time_minutes;
@@ -191,7 +200,7 @@ export function DigestView({ digest, userCreatedAt }: DigestViewProps) {
   return (
     <div className="animate-fade-in">
       <header className="mb-6 border-b border-stone-200 pb-4 sm:mb-8 sm:pb-6 dark:border-white/10">
-        <div className="eyebrow text-prism-700 dark:text-prism-300">Your Daily Edition</div>
+        <div className="eyebrow text-prism-700 dark:text-prism-300">Your Edition</div>
         <h1 className="mt-1 font-playfair text-3xl font-bold sm:text-4xl tracking-tight text-stone-900 dark:text-stone-100">
           Your Digest
         </h1>
@@ -205,6 +214,15 @@ export function DigestView({ digest, userCreatedAt }: DigestViewProps) {
           · {digest.total_items} {digest.total_items === 1 ? "item" : "items"}
           {estimatedMinutes > 0 && <> · About {estimatedMinutes} min to read</>}
         </p>
+        {coverage && <details className="mt-2 text-sm">
+          <summary className="cursor-pointer py-2 font-semibold">What did I miss?{coverage.budget && ` · ${coverage.budget} min budget`}</summary>
+          <p>{coverage.considered} candidates considered · {coverage.selected} chosen · {coverage.grouped} repeat reports grouped · {coverage.over_budget} followed stories longer than the budget · {coverage.other} other omissions from ranking and limits.</p>
+          {coverage.outside.map(story => <Link key={story.id} className="block py-2 underline" href={`/read/${story.id}`}>
+            {story.title}{story.minutes && ` · ${story.minutes} min`}
+          </Link>)}
+          <Link className="underline" href="/feed">Browse your full feed</Link>
+          {coverage.failed > 0 && <Link className="ml-3 underline" href="/sources">{coverage.failed} sources with errors at build time · Check feeds</Link>}
+        </details>}
       </header>
 
       {/* Articles first on every screen; the extras sit beside them on wide
@@ -244,6 +262,7 @@ export function DigestView({ digest, userCreatedAt }: DigestViewProps) {
             <DigestSection key={section} name={section} items={grouped[section] || []} />
           ))}
 
+          {digest.items.length > 0 && <p className="my-6 text-center font-serif text-xl">End of this edition</p>}
           {digest.ask_top5 && <Top5Question digestId={digest.id} />}
         </div>
 

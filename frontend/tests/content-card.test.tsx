@@ -172,3 +172,12 @@ it.each([5,12,30])("mounts %i edition cards without individual requests", (count
   expect(screen.getAllByText("Saved")).toHaveLength(1);
   expect(api.feedback.getInteraction).not.toHaveBeenCalled();
 });
+
+it("skips for time and undoes without recording negative feedback", async () => {
+  api.feedback.interaction.mockClear();
+  render(<ContentCard digestId="abc" content={makeItem()} initialSaved={false} />);
+  await userEvent.click(screen.getByText("Not today"));
+  await userEvent.click(screen.getByText("Undo"));
+  expect(screen.getByRole("article")).toBeVisible();
+  expect(api.feedback.interaction).not.toHaveBeenCalled();
+});

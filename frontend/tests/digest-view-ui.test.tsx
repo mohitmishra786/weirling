@@ -91,3 +91,13 @@ it("only reports visible cards, once per exposure", async () => {
     vi.unstubAllGlobals();
   }
 });
+
+it("links to the original edition, longer reads and failed feeds", () => {
+  const d = digest({});
+  d.coverage = {budget: 10, considered: 3, grouped: 1, selected: 1, over_budget: 1,
+    other: 0, failed: 1, outside: [{id: "x", title: "Longer story", minutes: 12}]};
+  const {container} = render(<DigestView digest={d} />);
+  expect(container.querySelector("article a")).toHaveAttribute("href", `/read/${d.items[0].content?.id}?edition=d1`);
+  expect(screen.getByText(/Longer story/)).toHaveAttribute("href", "/read/x");
+  expect(screen.getByText(/Check feeds/)).toHaveAttribute("href", "/sources");
+});

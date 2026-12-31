@@ -128,6 +128,7 @@ export interface ContentItemFull extends ContentItem {
 }
 
 export interface DigestItem {
+  original_only?: boolean;
   saved?: boolean;
   explicit_rating?: number | null;
   id: string;
@@ -142,6 +143,11 @@ export interface DigestItem {
 }
 
 export interface Digest {
+  coverage?: {
+    considered: number; grouped: number; selected: number; other: number;
+    budget: number | null; over_budget: number; failed: number;
+    outside: { id: string; title: string; minutes: number | null }[];
+  } | null;
   id: string;
   user_id: string;
   generated_at: string;

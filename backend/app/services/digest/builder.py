@@ -447,6 +447,7 @@ async def build_digest(user: User, session: AsyncSession) -> Digest:
         fallback_labels = {item.id: CATCH_UP_LABEL for item in older}
         content_items = [*content_items, *older]
 
+    followed_ids = {item.id for item in content_items}
     # Serendipity candidates: interest-adjacent discovery, not recent-random.
     serendipity_count = max(5, math.ceil(len(content_items) * 0.10))
     serendipity_items = (
@@ -479,7 +480,10 @@ async def build_digest(user: User, session: AsyncSession) -> Digest:
         except Exception as e:
             logger.warning(f"Collaborative warmup failed (non-fatal): {e}")
 
+    primary_ids = {item.id for item in content_items}
+    serendipity_items = [item for item in serendipity_items if item.id not in primary_ids]
     all_items = content_items + serendipity_items
+    considered = len(all_items)
     if not all_items:
         logger.warning(f"No content items found for user {user.id} digest")
 
@@ -524,9 +528,14 @@ async def build_digest(user: User, session: AsyncSession) -> Digest:
 
     # The serendipity picks ARE the discovery section candidates (A6):
     # label them explicitly and make sure they survived the rank cutoff.
+    representatives = {item.id for item in all_items}
     ranked_ids = {item.id for item, _, _ in ranked}
     for item in serendipity_items:
-        if item.id not in ranked_ids and item.id not in judged_off_topic:
+        if (
+            item.id in representatives
+            and item.id not in ranked_ids
+            and item.id not in judged_off_topic
+        ):
             ranked.append((item, 0.0, {"_serendipity_candidate": True}))
     ranked = cap_per_source(fitting_candidates(ranked, user.digest_minutes), per_feed)
 
@@ -574,7 +583,30 @@ async def build_digest(user: User, session: AsyncSession) -> Digest:
     section_counts = {name: len(sec.items) for name, sec in sections.items()}
     total = sum(section_counts.values())
 
+    selected = {row[0].id for row in placed}
+    too_long = [
+        item
+        for item, _, _ in everything
+        if user.digest_minutes
+        and item.id in followed_ids
+        and item.id not in judged_off_topic
+        and _minutes(item) > user.digest_minutes
+        and item.id not in selected
+    ]
+    failures = await session.scalar(
+        select(func.count(Source.id)).where(Source.user_id == user.id, Source.fetch_error_count > 0)
+    )
     digest = Digest(
+        coverage={
+            "budget": user.digest_minutes,
+            "considered": considered,
+            "grouped": considered - len(all_items),
+            "selected": total,
+            "over_budget": len(too_long),
+            "other": len(all_items) - total - len(too_long),
+            "failed": failures,
+            "outside_ids": [str(item.id) for item in too_long[:3]],
+        },
         user_id=user.id,
         generated_at=datetime.now(UTC),
         delivery_method="in_app",

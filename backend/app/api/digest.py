@@ -837,15 +837,34 @@ async def _build_digest_read(
     digest_items = list(items_result.scalars().all())
 
     content_ids = [di.content_item_id for di in digest_items]
+    from app.services.display_policy import may_display_full_text
+    from app.services.feed_identity import visible_item_filter
+
+    coverage = dict(digest.coverage or {})
+    outside = [uuid.UUID(key) for key in coverage.pop("outside_ids", [])]
     content_map: dict = {}
-    if content_ids:
+    if content_ids or outside:
         from app.services.takedown import not_blocked_filter
 
         content_result = await session.execute(
-            select(ContentItem).where(ContentItem.id.in_(content_ids), not_blocked_filter())
+            select(ContentItem).where(
+                ContentItem.id.in_(content_ids + outside),
+                visible_item_filter(digest.user_id),
+                not_blocked_filter(),
+            )
         )
         content_map = {c.id: c for c in content_result.scalars().all()}
 
+    if coverage:
+        coverage["outside"] = [
+            {
+                "id": str(key),
+                "title": content_map[key].title,
+                "minutes": content_map[key].reading_time_minutes,
+            }
+            for key in outside
+            if key in content_map
+        ]
     states = {}
     if content_map:
         result = await session.execute(
@@ -882,6 +901,8 @@ async def _build_digest_read(
             continue
         item_reads.append(
             DigestItemRead(
+                original_only=not content.full_text
+                or not may_display_full_text(content, digest.user_id),
                 saved=states.get(di.content_item_id, (False, None))[0],
                 explicit_rating=states.get(di.content_item_id, (False, None))[1],
                 id=di.id,
@@ -901,6 +922,7 @@ async def _build_digest_read(
         generated_at=digest.generated_at,
         delivered_at=digest.delivered_at,
         delivery_method=digest.delivery_method,
+        coverage=coverage or None,
         section_counts=digest.section_counts or {},
         opened=digest.opened,
         total_items=digest.total_items,
