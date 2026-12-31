@@ -32,7 +32,7 @@ class SectionBuilder:
         self.total_items = total_items
         self.serendipity_pct = serendipity_pct
         self.max_topic_pct = max_topic_pct
-        self.discovery_count = max(1, math.ceil(total_items * serendipity_pct / 100))
+        self.discovery_count = max(0, math.ceil(total_items * serendipity_pct / 100))
         # Spec (A6): Lead = top 3–5 items. Scale with digest size, clamp to 3–5
         # (and to the digest size itself for very small digests).
         self.lead_count = max(1, min(5, total_items, max(3, round(total_items * 0.35))))
@@ -75,6 +75,10 @@ class SectionBuilder:
             "discovery": DigestSection("discovery", max_items=self.discovery_count),
         }
 
+        if not self.discovery_count:
+            ranked_items = [
+                row for row in ranked_items if not self.is_discovery_eligible(row[0], row[2])
+            ]
         used_ids: set = set()
         topic_counts: dict[str, int] = {}
         max_per_topic = max(1, math.floor(self.total_items * self.max_topic_pct))
@@ -122,6 +126,8 @@ class SectionBuilder:
                 continue
             if not _check_saturation(item):
                 continue
+            if self.is_discovery_eligible(item, breakdown):
+                continue
             if sections["lead"].add(item, prs, breakdown):
                 used_ids.add(item.id)
                 _update_topics(item)
@@ -134,7 +140,11 @@ class SectionBuilder:
         creator_rows: dict[str, list[tuple[ContentItem, float, dict]]] = {}
         creator_best: dict[str, float] = {}
         for item, prs, breakdown in ranked_items:
-            if item.id in used_ids or item.creator_platform_id is None:
+            if (
+                item.id in used_ids
+                or item.creator_platform_id is None
+                or self.is_discovery_eligible(item, breakdown)
+            ):
                 continue
             if not _check_saturation(item):
                 continue
@@ -159,7 +169,7 @@ class SectionBuilder:
         for item, prs, breakdown in ranked_items:
             if item.id in used_ids:
                 continue
-            if not self.is_deep_read_eligible(item):
+            if not self.is_deep_read_eligible(item) or self.is_discovery_eligible(item, breakdown):
                 continue
             if not _check_saturation(item):
                 continue
@@ -187,6 +197,12 @@ class SectionBuilder:
                 used_ids.add(item.id)
                 _update_topics(item)
 
+        # Reserved sections can together exceed a small edition. Bound every
+        # allocation in display order, including untimed editions.
+        slots = self.total_items
+        for section in sections.values():
+            section.items = section.items[:slots]
+            slots -= len(section.items)
         if minutes is not None:
             # Spend in display order, even though discovery is allocated first.
             # Keep looking after a long article in case a shorter one fits.

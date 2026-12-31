@@ -14,7 +14,7 @@ from app.models.content import ContentItem, UserContentInteraction
 from app.models.digest import Digest, DigestFeedbackPrompt, DigestImpression, DigestItem
 from app.models.source import Source
 from app.models.user import User
-from app.services.digest.sections import SectionBuilder
+from app.services.digest.sections import SectionBuilder, _minutes
 from app.services.ranking.engine import rank_content_for_user
 from app.utils.logging import get_logger
 
@@ -384,6 +384,10 @@ async def summarize_placed(
     return calls
 
 
+def fitting_candidates(rows: list[tuple], minutes: int | None) -> list[tuple]:
+    return rows if minutes is None else [row for row in rows if _minutes(row[0]) <= minutes]
+
+
 async def build_digest(user: User, session: AsyncSession) -> Digest:
     # Determine time window
     if user.digest_frequency == "weekly":
@@ -445,13 +449,21 @@ async def build_digest(user: User, session: AsyncSession) -> Digest:
 
     # Serendipity candidates: interest-adjacent discovery, not recent-random.
     serendipity_count = max(5, math.ceil(len(content_items) * 0.10))
-    serendipity_items = await _select_serendipity_candidates(
-        user, source_ids, cutoff, serendipity_count, session, feed_ids=feed_ids
+    serendipity_items = (
+        await _select_serendipity_candidates(
+            user, source_ids, cutoff, serendipity_count, session, feed_ids=feed_ids
+        )
+        if user.serendipity_percentage
+        else []
     )
 
     # Collaborative warmup for new users
     user_age_days = (datetime.now(UTC) - user.created_at.replace(tzinfo=UTC)).days
-    if user_age_days < NEW_USER_THRESHOLD_DAYS and len(content_items) < 10:
+    if (
+        user.serendipity_percentage
+        and user_age_days < NEW_USER_THRESHOLD_DAYS
+        and len(content_items) < 10
+    ):
         try:
             from app.services.cold_start.collaborative import get_collaborative_warmup_items
 
@@ -493,6 +505,10 @@ async def build_digest(user: User, session: AsyncSession) -> Digest:
             breakdown["_serendipity_candidate"] = True
     matched, unknown = calibrate_relevance(everything)
     judged_off_topic = {r[0].id for r in everything} - {r[0].id for r in [*matched, *unknown]}
+    # Discard only individually impossible reads before the per-feed cap.
+    # A lower-ranked four-minute story can now survive three long ones.
+    matched = fitting_candidates(matched, user.digest_minutes)
+    unknown = fitting_candidates(unknown, user.digest_minutes)
     ranked = cap_per_source(matched, per_feed)
     if len(ranked) < user.digest_max_items:
         # Not embedded yet, so relevance is unknown: only to fill a short digest.
@@ -512,7 +528,7 @@ async def build_digest(user: User, session: AsyncSession) -> Digest:
     for item in serendipity_items:
         if item.id not in ranked_ids and item.id not in judged_off_topic:
             ranked.append((item, 0.0, {"_serendipity_candidate": True}))
-    ranked = cap_per_source(ranked, per_feed)
+    ranked = cap_per_source(fitting_candidates(ranked, user.digest_minutes), per_feed)
 
     # Build sections
     builder = SectionBuilder(
@@ -922,7 +938,7 @@ async def _adjust_digest_preferences(user: User, session: AsyncSession) -> None:
         if div_row and div_row[1] > 10:
             diversity_ratio = div_row[0] / max(1, div_row[1])
             # Narrow focus (low diversity) → boost serendipity; broad → reduce slightly
-            if diversity_ratio < 0.3 and user.serendipity_percentage < 25:
+            if diversity_ratio < 0.3 and 0 < user.serendipity_percentage < 25:
                 user.serendipity_percentage = min(25, user.serendipity_percentage + 3)
                 logger.info(
                     f"Increased serendipity to {user.serendipity_percentage}% for user {user.id}"

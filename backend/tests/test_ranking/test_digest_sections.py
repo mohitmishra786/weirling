@@ -271,3 +271,32 @@ def test_more_section_respects_topic_saturation():
 def test_display_order_puts_more_before_discovery():
     sections = SectionBuilder(total_items=8).build([_make_item(prs=0.5)])
     assert list(sections) == ["lead", "creator", "deep_reads", "more", "discovery"]
+
+
+def test_short_story_survives_three_unaffordable_ones():
+    from app.services.digest.builder import fitting_candidates
+    from app.services.ingestion.backfill import cap_per_source
+
+    pool = [_make_item(reading_time=m) for m in (16, 14, 12, 4)]
+    for item, _, _ in pool:
+        item.feed_id = 1
+    assert cap_per_source(fitting_candidates(pool, 10), 3) == pool[-1:]
+
+
+def test_count_and_discovery_bound_every_section():
+    candidates = [_make_item(serendipity=True, reading_time=9) for _ in range(18)]
+    candidates += [_make_item(creator_id=i, reading_time=1) for i in range(32)]
+    for n in range(5, 31):
+        for pct in (0, 15, 50):
+            for minutes in (None, 5, 10, 20, 45):
+                sections = SectionBuilder(n, pct).build(candidates, minutes=minutes)
+                assert _total(sections) <= n
+                assert pct or not sections["discovery"].items
+                for name, section in sections.items():
+                    if name != "discovery":
+                        assert all(not row[2]["_serendipity_candidate"] for row in section.items)
+                if minutes:
+                    assert (
+                        sum(r[2]["edition_minutes"] for s in sections.values() for r in s.items)
+                        <= minutes
+                    )
