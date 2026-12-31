@@ -1,3 +1,4 @@
+import { AccessLink } from "./Access";
 import { MarketingShell } from "./MarketingShell";
 
 export interface ComparisonRow {
@@ -80,9 +81,7 @@ export function ComparisonPage({ data }: { data: ComparisonData }) {
           ))}
         </ul>
         <p className="mt-6">
-          <a href="/register" className="text-prism-700 underline dark:text-prism-300">
-            Try Weirling
-          </a>{" "}
+          <AccessLink className="text-prism-700 underline dark:text-prism-300" />{" "}
           ·{" "}
           <a href="/how-it-works" className="text-prism-700 underline dark:text-prism-300">
             How the ranking works

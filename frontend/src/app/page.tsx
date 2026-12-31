@@ -1,4 +1,5 @@
 "use client";
+import { accessFor, useRegistration } from "../components/marketing/Access";
 import { useEffect, useRef, useState } from "react";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
@@ -118,6 +119,7 @@ function RevealLayer({
 
 export default function RootPage() {
   const router = useRouter();
+  const access = accessFor(useRegistration());
 
   // Spotlight tracking: raw mouse ref + eased (lerped) ref, RAF-driven.
   const mouse = useRef({ x: -999, y: -999 });
@@ -201,10 +203,10 @@ export default function RootPage() {
 
         {/* Right (desktop) */}
         <a
-          href="/register"
+          href={access.href}
           className="hidden md:block bg-white text-gray-900 text-sm font-semibold px-6 py-2.5 rounded-full hover:bg-gray-100"
         >
-          Get started
+          {access.label}
         </a>
 
         {/* Right (mobile) — hamburger */}
@@ -243,11 +245,11 @@ export default function RootPage() {
             Sign in
           </a>
           <a
-            href="/register"
+            href={access.href}
             onClick={() => setMenuOpen(false)}
             className="px-4 py-2.5 rounded-full text-sm font-semibold text-center bg-white text-gray-900"
           >
-            Get started
+            {access.label}
           </a>
         </div>
       )}
@@ -309,10 +311,10 @@ export default function RootPage() {
           </p>
           <div className="flex flex-wrap items-center gap-4">
             <a
-              href="/register"
+              href={access.href}
               className="bg-[#b45309] hover:bg-[#9a4207] text-white text-sm font-medium px-7 py-3 rounded-full transition-all hover:scale-[1.03] active:scale-95 hover:shadow-lg hover:shadow-[#b45309]/30"
             >
-              Start free trial
+              {access.label}
             </a>
             <a
               href="https://mohitmishra786.github.io/weirling/DEPLOYMENT/"
@@ -335,6 +337,8 @@ const SELF_HOST_URL = "https://mohitmishra786.github.io/weirling/DEPLOYMENT/";
 // honest limits. Copy avoids the PRODUCT_STRATEGY "claims to avoid": no
 // proven-better claims, no "every platform", no paywall bypass.
 function LandingSections() {
+  const state = useRegistration();
+  const access = accessFor(state);
   const steps = [
     {
       title: "Bring everything you follow",
@@ -410,7 +414,8 @@ function LandingSections() {
           Simple pricing
         </h2>
         <p className="mt-4 text-white/70">
-          30 days free with everything in Pro. No card needed to start.
+          {state?.hosted && state.open ? "30 days free with everything in Pro. No card needed to start." :
+            state?.invite_required ? <>Invitation required. <a className="underline" href="/register">I have a code</a></> : "Hosted plans. Check availability before signing up."}
         </p>
         <div className="mt-10 grid gap-6 md:grid-cols-3">
           <PlanCard
@@ -460,10 +465,10 @@ function LandingSections() {
         </ul>
         <div className="mt-12 flex flex-wrap items-center gap-6">
           <a
-            href="/register"
+            href={access.href}
             className="bg-[#b45309] hover:bg-[#9a4207] text-white text-sm font-medium px-7 py-3 rounded-full"
           >
-            Start free trial
+            {access.label}
           </a>
           <a href={SELF_HOST_URL} className="text-sm text-white/80 underline-offset-4 hover:underline">
             Self-host instead
@@ -545,8 +550,8 @@ function PlanCard({
   yearly,
   points,
   highlight = false,
-  href = "/register",
-  cta = "Start free trial",
+  href,
+  cta,
 }: {
   name: string;
   price: string;
@@ -556,6 +561,7 @@ function PlanCard({
   href?: string;
   cta?: string;
 }) {
+  const access = accessFor(useRegistration());
   return (
     <div
       className={`flex flex-col rounded-2xl border p-6 ${
@@ -574,12 +580,12 @@ function PlanCard({
         ))}
       </ul>
       <a
-        href={href}
+        href={href ?? access.href}
         className={`mt-6 rounded-full px-5 py-2.5 text-center text-sm font-medium ${
           highlight ? "bg-[#b45309] text-white hover:bg-[#9a4207]" : "bg-white text-black hover:bg-white/90"
         }`}
       >
-        {cta}
+        {cta ?? access.label}
       </a>
     </div>
   );

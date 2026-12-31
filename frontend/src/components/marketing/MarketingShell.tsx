@@ -1,3 +1,4 @@
+import { AccessLink } from "./Access";
 import Link from "next/link";
 import { Logo } from "../ui/Logo";
 
@@ -13,9 +14,7 @@ export function MarketingShell({ children }: { children: React.ReactNode }) {
             <Link href="/how-it-works" className="hover:text-prism-700 dark:hover:text-prism-200">
               How it works
             </Link>
-            <Link href="/register" className="hover:text-prism-700 dark:hover:text-prism-200">
-              Get started
-            </Link>
+            <AccessLink className="hover:text-prism-700 dark:hover:text-prism-200" />
           </nav>
         </div>
       </header>

@@ -1,3 +1,4 @@
+import { AccessLink } from "../../components/marketing/Access";
 import type { Metadata } from "next";
 import { MarketingShell } from "../../components/marketing/MarketingShell";
 
@@ -91,9 +92,7 @@ export default function HowItWorks() {
           failing.
         </p>
         <p className="mt-6">
-          <a href="/register" className="text-prism-700 underline dark:text-prism-300">
-            Try it →
-          </a>
+          <AccessLink className="text-prism-700 underline dark:text-prism-300" />
         </p>
       </article>
     </MarketingShell>
