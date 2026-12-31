@@ -4,7 +4,7 @@ import uuid
 from datetime import UTC, datetime, timedelta
 from typing import cast
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status
 from fastapi.responses import HTMLResponse, RedirectResponse
 from pydantic import BaseModel, Field
 from sqlalchemy import select
@@ -498,6 +498,7 @@ async def digest_vs_newest(
 
 @router.get("/latest", response_model=DigestRead)
 async def get_latest_digest(
+    request: Request,
     session: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ) -> DigestRead:
@@ -511,11 +512,13 @@ async def get_latest_digest(
     if not digest:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="No digest found")
 
-    return await _build_digest_read(digest, session)
+    demo_session = _demo_session(request, current_user)
+    return await _build_digest_read(digest, session, demo_session)
 
 
 @router.get("/history", response_model=list[DigestRead])
 async def get_digest_history(
+    request: Request,
     page: int = Query(1, ge=1),
     limit: int = Query(10, ge=1, le=50),
     session: AsyncSession = Depends(get_db),
@@ -529,7 +532,8 @@ async def get_digest_history(
         .limit(limit)
     )
     digests = list(result.scalars().all())
-    return [await _build_digest_read(d, session) for d in digests]
+    demo_session = _demo_session(request, current_user)
+    return [await _build_digest_read(d, session, demo_session) for d in digests]
 
 
 @router.get("/emerging", response_model=list[dict])
@@ -658,6 +662,7 @@ async def generate_digest(
 
 @router.get("/{digest_id}", response_model=DigestRead)
 async def get_digest(
+    request: Request,
     digest_id: uuid.UUID,
     session: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
@@ -668,7 +673,8 @@ async def get_digest(
     digest = result.scalar_one_or_none()
     if not digest:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Digest not found")
-    return await _build_digest_read(digest, session)
+    demo_session = _demo_session(request, current_user)
+    return await _build_digest_read(digest, session, demo_session)
 
 
 class FeedbackPromptRead(BaseModel):
@@ -812,7 +818,19 @@ async def record_exposure(
     return Response(status_code=204)
 
 
-async def _build_digest_read(digest: Digest, session: AsyncSession) -> DigestRead:
+def _demo_session(request: Request, user: User) -> str | None:
+    if not user.is_demo:
+        return None
+    return (
+        getattr(request.state, "session_id", None)
+        or request.headers.get("x-session-id")
+        or "demo_session"
+    )
+
+
+async def _build_digest_read(
+    digest: Digest, session: AsyncSession, demo_session: str | None = None
+) -> DigestRead:
     items_result = await session.execute(
         select(DigestItem).where(DigestItem.digest_id == digest.id).order_by(DigestItem.position)
     )
@@ -828,6 +846,35 @@ async def _build_digest_read(digest: Digest, session: AsyncSession) -> DigestRea
         )
         content_map = {c.id: c for c in content_result.scalars().all()}
 
+    states = {}
+    if content_map:
+        result = await session.execute(
+            select(
+                UserContentInteraction.content_item_id,
+                UserContentInteraction.saved,
+                UserContentInteraction.explicit_rating,
+            ).where(
+                UserContentInteraction.user_id == digest.user_id,
+                UserContentInteraction.content_item_id.in_(content_ids),
+            )
+        )
+        states = {key: (saved, rating) for key, saved, rating in result}
+        if demo_session:
+            import json
+
+            from app.utils.cache import get_redis
+
+            try:
+                overlays = await get_redis().mget(
+                    [f"demo_sandbox:{demo_session}:interaction:{key}" for key in content_ids]
+                )
+                for key, raw in zip(content_ids, overlays, strict=True):
+                    if raw:
+                        state = json.loads(raw)
+                        states[key] = (state.get("saved", False), state.get("explicit_rating"))
+            except Exception:
+                logger.warning("Demo interaction cache unavailable")
+
     item_reads = []
     for di in digest_items:
         content = content_map.get(di.content_item_id)
@@ -835,6 +882,8 @@ async def _build_digest_read(digest: Digest, session: AsyncSession) -> DigestRea
             continue
         item_reads.append(
             DigestItemRead(
+                saved=states.get(di.content_item_id, (False, None))[0],
+                explicit_rating=states.get(di.content_item_id, (False, None))[1],
                 id=di.id,
                 digest_id=di.digest_id,
                 content_item_id=di.content_item_id,

@@ -14,6 +14,8 @@ class DigestItemRead(BaseModel):
     id: uuid.UUID
     digest_id: uuid.UUID
     content_item_id: uuid.UUID
+    saved: bool = False
+    explicit_rating: int | None = None
     position: int
     section: str
     prs_score: float

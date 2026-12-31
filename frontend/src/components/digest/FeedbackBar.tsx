@@ -1,11 +1,13 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ThumbsUp, ThumbsDown, Check } from "lucide-react";
 import { api } from "../../lib/api";
 
 interface FeedbackBarProps {
   contentItemId: string;
   digestId?: string;
+  initialSaved?: boolean;
+  initialRating?: number | null;
   /** Item topic labels; enables the More/Less like-this quick actions (UX-06). */
   topics?: string[];
   onFeedback?: () => void;
@@ -19,15 +21,17 @@ const REASONS = [
   { value: "clickbait", label: "Clickbait" },
 ];
 
-export function FeedbackBar({ contentItemId, digestId, topics, onFeedback }: FeedbackBarProps) {
-  const [rated, setRated] = useState<number | null>(null);
+export function FeedbackBar({ contentItemId, initialSaved, initialRating, digestId, topics, onFeedback }: FeedbackBarProps) {
+  const [rated, setRated] = useState<number | null>(initialRating ?? null);
   const [showReasons, setShowReasons] = useState(false);
-  const [saved, setSaved] = useState(false);
+  const [saved, setSaved] = useState(initialSaved ?? false);
+  const changed = useRef(false);
   const [quickAdjusted, setQuickAdjusted] = useState<string | null>(null);
 
   const [pending, setPending] = useState(false);
   const [failed, setFailed] = useState(false);
   const submit = async (task: () => Promise<void>) => {
+    changed.current = true;
     setPending(true);
     setFailed(false);
     try { await task(); }
@@ -44,16 +48,19 @@ export function FeedbackBar({ contentItemId, digestId, topics, onFeedback }: Fee
   };
 
   useEffect(() => {
+    let active = true;
+    if (initialSaved !== undefined) return;
     api.feedback
       .getInteraction(contentItemId)
       .then((interaction) => {
-        if (interaction) {
+        if (active && !changed.current && interaction) {
           setSaved(interaction.saved);
           if (interaction.explicit_rating !== null) setRated(interaction.explicit_rating);
         }
       })
       .catch(() => {});
-  }, [contentItemId]);
+    return () => { active = false; };
+  }, [contentItemId, initialSaved]);
 
   const rate = async (rating: number) => {
     await api.feedback.interaction({ content_item_id: contentItemId, digest_id: digestId, explicit_rating: rating });

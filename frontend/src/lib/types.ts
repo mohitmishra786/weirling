@@ -128,6 +128,8 @@ export interface ContentItemFull extends ContentItem {
 }
 
 export interface DigestItem {
+  saved?: boolean;
+  explicit_rating?: number | null;
   id: string;
   digest_id: string;
   content_item_id: string;

@@ -339,3 +339,31 @@ async def test_activation_counts_one_story_and_includes_unfinished_accounts(
             "week_two": 1,
         }
     ]
+
+
+@pytest.mark.asyncio
+async def test_digest_interactions_are_private(client, db_session, hosted):
+    from app.models.content import UserContentInteraction
+
+    uid, headers = await _signup(client, db_session)
+    other, _ = await _signup(client, db_session)
+    digest = await _digest_with_items(db_session, uid, 2)
+    ids = list(
+        await db_session.scalars(
+            select(DigestItem.content_item_id)
+            .where(DigestItem.digest_id == digest.id)
+            .order_by(DigestItem.position)
+        )
+    )
+    for key, owner in zip(ids, [uid, other], strict=True):
+        db_session.add(
+            UserContentInteraction(
+                content_item_id=key, user_id=owner, saved=True, explicit_rating=1
+            )
+        )
+    await db_session.commit()
+    items = (await client.get("/api/v1/digest/latest", headers=headers)).json()["items"]
+    assert [(item["saved"], item["explicit_rating"]) for item in items] == [
+        (True, 1),
+        (False, None),
+    ]

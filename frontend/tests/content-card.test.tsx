@@ -163,3 +163,12 @@ it("never acknowledges a failed save and allows a retry", async () => {
   await userEvent.click(save);
   expect(await screen.findByText("Saved")).toBeInTheDocument();
 });
+
+it.each([5,12,30])("mounts %i edition cards without individual requests", (count) => {
+  api.feedback.getInteraction.mockClear();
+  render(<>{Array.from({length: count}, (_, i) =>
+    <ContentCard key={i} content={makeItem()} initialSaved={i === 0} initialRating={null} />
+  )}</>);
+  expect(screen.getAllByText("Saved")).toHaveLength(1);
+  expect(api.feedback.getInteraction).not.toHaveBeenCalled();
+});
