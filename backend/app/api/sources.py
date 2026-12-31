@@ -332,6 +332,15 @@ async def add_source(
     if is_reddit_feed(body.url):
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=reddit_notice())
 
+    # A lost success response must not create another subscription on retry.
+    same = (
+        select(Source)
+        .where(Source.user_id == current_user.id, Source.url == body.url, Source.is_active == True)
+        .limit(1)
+    )
+    existing = await session.scalar(same)
+    if existing:
+        return SourceRead.model_validate(existing)
     await _enforce_capacity(session, current_user, [body.url])
     from app.services.abuse import require_fetch_budget
 
@@ -340,6 +349,12 @@ async def add_source(
     # Autodiscover feed URL
     feed_url = await _autodiscover_feed(body.url)
     source_type = "rss" if feed_url else "scraped"
+    # Serialize just the insert, after any remote autodiscovery.
+    await session.execute(select(User.id).where(User.id == current_user.id).with_for_update())
+    existing = await session.scalar(same)
+    if existing:
+        return SourceRead.model_validate(existing)
+    await _enforce_capacity(session, current_user, [body.url])
 
     source = Source(
         user_id=current_user.id,

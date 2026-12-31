@@ -31,6 +31,10 @@ async def test_add_source(client: AsyncClient, test_user_data: dict):
     data = resp.json()
     assert data["url"] == "https://example.com"
     assert data["feed_url"] == "https://example.com/feed"
+    again = await client.post(
+        "/api/v1/sources", json={"url": "https://example.com"}, headers=headers
+    )
+    assert again.json()["id"] == data["id"]
 
 
 @pytest.mark.asyncio

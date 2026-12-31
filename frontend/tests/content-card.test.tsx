@@ -152,3 +152,14 @@ describe("ContentCard", () => {
     expect(screen.queryByText("More like this")).not.toBeInTheDocument();
   });
 });
+
+it("never acknowledges a failed save and allows a retry", async () => {
+  api.feedback.interaction.mockRejectedValueOnce(new Error("offline"));
+  render(<ContentCard content={makeItem()} />);
+  const save = screen.getByRole("button", { name: "Save for later" });
+  await userEvent.click(save);
+  expect(await screen.findByRole("alert")).toHaveTextContent("Could not save");
+  expect(screen.queryByText("Saved")).toBeNull();
+  await userEvent.click(save);
+  expect(await screen.findByText("Saved")).toBeInTheDocument();
+});

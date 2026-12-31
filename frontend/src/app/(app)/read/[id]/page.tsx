@@ -98,19 +98,19 @@ export default function ReaderPage() {
     window.localStorage.setItem("reader-theme", next);
   };
 
-  const quickSave = async () => {
+  const [actionError, setActionError] = useState(false);
+  const quickAction = async (rating?: number) => {
     if (!item) return;
-    setSavedQuick(true);
-    await api.feedback.interaction({ content_item_id: item.id, saved: true }).catch(() => {});
-  };
-
-  const quickRate = async (rating: number) => {
-    if (!item) return;
-    setRatedQuick(rating);
-    await api.feedback
-      .interaction({ content_item_id: item.id, explicit_rating: rating })
-      .then(() => setRatingVersion((v) => v + 1))
-      .catch(() => {});
+    setActionError(false);
+    try {
+      await api.feedback.interaction({content_item_id: item.id,
+        ...(rating === undefined ? {saved: true} : {explicit_rating: rating})});
+      if (rating === undefined) setSavedQuick(true);
+      else {
+        setRatedQuick(rating);
+        setRatingVersion(v => v + 1);
+      }
+    } catch { setActionError(true); }
   };
 
   const place = digestOrder.indexOf(id);
@@ -139,13 +139,13 @@ export default function ReaderPage() {
           if (item) window.open(item.url, "_blank", "noopener,noreferrer");
           break;
         case "s":
-          quickSave();
+          void quickAction();
           break;
         case "u":
-          quickRate(1);
+          void quickAction(1);
           break;
         case "d":
-          quickRate(-1);
+          void quickAction(-1);
           break;
       }
     };
@@ -323,6 +323,7 @@ export default function ReaderPage() {
               contentItemId={item.id}
               topics={adjustableTopics(item)}
             />
+            {actionError && <p role="alert">Could not save. Try again.</p>}
             {(savedQuick || ratedQuick !== null) && (
               <p className="mt-2 text-xs text-emerald-600" role="status">
                 {savedQuick && ratedQuick === null && "Saved"}

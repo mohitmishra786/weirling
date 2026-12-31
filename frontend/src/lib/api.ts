@@ -115,6 +115,10 @@ async function ensureCsrf(method: string | undefined): Promise<void> {
   }
 }
 
+export class ApiError extends Error {
+  constructor(public status: number, message: string) { super(message); }
+}
+
 async function request<T>(
   path: string,
   options: RequestInit = {},
@@ -140,12 +144,12 @@ async function request<T>(
       window.location.href = '/login';
     }
     const body = await res.json().catch(() => ({}));
-    throw new Error(body.detail || 'Unauthorized');
+    throw new ApiError(res.status, body.detail || 'Unauthorized');
   }
 
   if (!res.ok) {
     const body = await res.json().catch(() => ({}));
-    throw new Error(body.detail || `HTTP ${res.status}`);
+    throw new ApiError(res.status, body.detail || `HTTP ${res.status}`);
   }
 
   if (res.status === 204) return undefined as T;

@@ -25,12 +25,22 @@ export function FeedbackBar({ contentItemId, digestId, topics, onFeedback }: Fee
   const [saved, setSaved] = useState(false);
   const [quickAdjusted, setQuickAdjusted] = useState<string | null>(null);
 
+  const [pending, setPending] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const submit = async (task: () => Promise<void>) => {
+    setPending(true);
+    setFailed(false);
+    try { await task(); }
+    catch { setFailed(true); }
+    finally { setPending(false); }
+  };
+
   const topTopic = topics && topics.length > 0 ? topics[0] : null;
 
   const quickAdjust = async (action: "boost" | "suppress") => {
     if (!topTopic) return;
-    setQuickAdjusted(action);
     await api.feedback.adjustInterests(topTopic, action);
+    setQuickAdjusted(action);
   };
 
   useEffect(() => {
@@ -46,30 +56,31 @@ export function FeedbackBar({ contentItemId, digestId, topics, onFeedback }: Fee
   }, [contentItemId]);
 
   const rate = async (rating: number) => {
-    setRated(rating);
-    if (rating === -1) setShowReasons(true);
     await api.feedback.interaction({ content_item_id: contentItemId, digest_id: digestId, explicit_rating: rating });
+    setRated(rating);
+    setShowReasons(rating === -1);
     onFeedback?.();
   };
 
   const rateWithReason = async (reason: string) => {
-    setShowReasons(false);
     await api.feedback.interaction({
       content_item_id: contentItemId,
       explicit_rating: -1,
       explicit_rating_reason: reason,
     });
+    setShowReasons(false);
   };
 
   const save = async () => {
-    setSaved(true);
     await api.feedback.interaction({ content_item_id: contentItemId, saved: true });
+    setSaved(true);
   };
 
   return (
-    <div className="flex flex-wrap items-center gap-1.5 [&>button]:whitespace-nowrap">
+    <fieldset disabled={pending} aria-label="Story actions" className="flex min-w-0 flex-wrap items-center gap-1.5 [&>button]:whitespace-nowrap">
+      {failed && <span className="basis-full text-sm" role="alert">Could not save. Try the action again.</span>}
       <button
-        onClick={() => rate(1)}
+        onClick={() => submit(() => rate(1))}
         title="Helpful"
         aria-label="Helpful"
         className={`flex h-11 w-11 items-center sm:h-9 sm:w-9 justify-center rounded-md border text-sm transition-colors ${
@@ -81,7 +92,7 @@ export function FeedbackBar({ contentItemId, digestId, topics, onFeedback }: Fee
         <ThumbsUp className="h-4 w-4" aria-hidden="true" />
       </button>
       <button
-        onClick={() => rate(-1)}
+        onClick={() => submit(() => rate(-1))}
         title="Not helpful"
         aria-label="Not helpful"
         className={`flex h-11 w-11 items-center sm:h-9 sm:w-9 justify-center rounded-md border text-sm transition-colors ${
@@ -93,7 +104,7 @@ export function FeedbackBar({ contentItemId, digestId, topics, onFeedback }: Fee
         <ThumbsDown className="h-4 w-4" aria-hidden="true" />
       </button>
       <button
-        onClick={save}
+        onClick={() => submit(save)}
         title="Save for later"
         aria-label="Save for later"
         className={`flex h-11 items-center gap-1 rounded-md border px-3 text-sm sm:h-9 font-medium transition-colors ${
@@ -115,7 +126,7 @@ export function FeedbackBar({ contentItemId, digestId, topics, onFeedback }: Fee
       {topTopic && (
         <>
           <button
-            onClick={() => quickAdjust("boost")}
+            onClick={() => submit(() => quickAdjust("boost"))}
             title={`More like this (${topTopic})`}
             className={`flex h-11 items-center gap-1 rounded-md border px-3 text-sm sm:h-9 font-medium transition-colors ${
               quickAdjusted === "boost"
@@ -126,7 +137,7 @@ export function FeedbackBar({ contentItemId, digestId, topics, onFeedback }: Fee
             More like this
           </button>
           <button
-            onClick={() => quickAdjust("suppress")}
+            onClick={() => submit(() => quickAdjust("suppress"))}
             title={`Less like this (${topTopic})`}
             className={`flex h-11 items-center gap-1 rounded-md border px-3 text-sm sm:h-9 font-medium transition-colors ${
               quickAdjusted === "suppress"
@@ -145,7 +156,7 @@ export function FeedbackBar({ contentItemId, digestId, topics, onFeedback }: Fee
           {REASONS.map((r) => (
             <button
               key={r.value}
-              onClick={() => rateWithReason(r.value)}
+              onClick={() => submit(() => rateWithReason(r.value))}
               className="rounded-full border border-stone-200 bg-stone-50 min-h-9 px-3 py-1 text-sm transition-colors hover:border-stone-300 dark:border-white/10 dark:bg-white/[0.03] dark:hover:border-white/30"
             >
               {r.label}
@@ -153,6 +164,6 @@ export function FeedbackBar({ contentItemId, digestId, topics, onFeedback }: Fee
           ))}
         </div>
       )}
-    </div>
+    </fieldset>
   );
 }

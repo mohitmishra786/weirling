@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useState } from "react";
-import { api } from "../../../lib/api";
+import { api, ApiError } from "../../../lib/api";
 import type { Digest } from "../../../lib/types";
 import { DigestView } from "../../../components/digest/DigestView";
 import { OnboardingWizard } from "../../../components/onboarding/OnboardingWizard";
@@ -18,6 +18,7 @@ export default function DigestPage() {
 
   const loadDigest = async () => {
     setLoading(true);
+    setError("");
     try {
       const user = await api.auth.me();
       setUserCreatedAt(user.created_at);
@@ -30,12 +31,21 @@ export default function DigestPage() {
       }
       // An email links to its own edition; a newer one may exist by now.
       const linked = new URLSearchParams(window.location.search).get("id");
-      const edition =
-        linked && /^[0-9a-f-]{36}$/i.test(linked) ? await api.digest.get(linked).catch(() => null) : null;
-      setDigest(edition ?? (await api.digest.latest()));
-    } catch (err: unknown) {
-      // 404 means no digest yet — that's a valid state, not an error.
-      setError("");
+      if (linked && /^[0-9a-f-]{36}$/i.test(linked)) {
+        setDigest(await api.digest.get(linked));
+      } else {
+        try {
+          setDigest(await api.digest.latest());
+        } catch (err) {
+          if (!(err instanceof ApiError && err.status === 404)) throw err;
+        }
+      }
+    } catch (err) {
+      setError(err instanceof ApiError && err.status === 404
+        ? "This edition is no longer available."
+        : err instanceof ApiError && err.status === 401
+          ? "Please sign in again."
+          : "Could not load your edition. Check your connection and retry.");
     } finally {
       setLoading(false);
     }
@@ -62,7 +72,9 @@ export default function DigestPage() {
             setGenerating(false);
             return;
           }
-        } catch {}
+        } catch (err) {
+          if (!(err instanceof ApiError && err.status === 404)) throw err;
+        }
       }
       setGenerating(false);
       setError("Digest is still building; refresh in a moment.");
@@ -72,7 +84,17 @@ export default function DigestPage() {
     }
   };
 
-  if (loading) {
+  if (error) return (
+    <>
+      <div role="alert" className="mb-6 rounded-lg border p-4">
+        {error} <button className="underline" onClick={loadDigest}>Retry</button>
+        <a className="ml-4 underline" href="/digest">Latest edition</a>
+      </div>
+      {digest && <DigestView digest={digest} userCreatedAt={userCreatedAt} />}
+    </>
+  );
+
+  if (loading && !digest) {
     return (
       <div className="space-y-4">
         <div className="skeleton h-10 w-48 rounded" />

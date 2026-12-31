@@ -1,5 +1,5 @@
 "use client";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { X } from "lucide-react";
 import { InterestInput } from "./InterestInput";
@@ -116,11 +116,30 @@ export function OnboardingWizard({ onDone }: { onDone?: () => void } = {}) {
     }
   };
 
+  const accepted = useRef(new Set<string>());
   const finish = async () => {
     setLoading(true);
     setError("");
     try {
-      // 1. Submit interest text and sample ratings to the onboarding endpoint
+      // Add sources and creator via their APIs
+      for (const url of sources) {
+        if (accepted.current.has(url)) continue;
+        await api.sources.add(url);
+        accepted.current.add(url);
+      }
+      const creator = creatorInput.trim();
+      if (creator && !accepted.current.has("creator:" + creator)) {
+        await api.creators.add(creator);
+        accepted.current.add("creator:" + creator);
+      }
+
+      // Update preferences
+      // Time + timezone + email choice (#201); an explicit time locks the send time.
+      await api.preferences.update(
+        digestPreferencesPayload({ frequency: digestFreq, emailOn, time: digestTime, timezone }),
+      );
+
+      // Submit interest text and sample ratings to the onboarding endpoint
       try {
         await api.onboarding.complete({
           interest_text: interestText,
@@ -135,23 +154,9 @@ export function OnboardingWizard({ onDone }: { onDone?: () => void } = {}) {
         if (!(err instanceof Error && /already completed/i.test(err.message))) throw err;
       }
 
-      // 2. Add sources and creator via their APIs
-      for (const url of sources) {
-        await api.sources.add(url).catch(() => {});
-      }
-      if (creatorInput.trim()) {
-        await api.creators.add(creatorInput.trim()).catch(() => {});
-      }
-
-      // 3. Update preferences
-      // Time + timezone + email choice (#201); an explicit time locks the send time.
-      await api.preferences.update(
-        digestPreferencesPayload({ frequency: digestFreq, emailOn, time: digestTime, timezone }),
-      );
-
-      // 4. Fetch the new sources now and build the first digest once articles
+      // Fetch the new sources now and build the first digest once articles
       // are in (#102). The digest page shows live progress until it exists.
-      await api.onboarding.startFirstDigest().catch(() => {});
+      await api.onboarding.startFirstDigest();
 
       if (onDone) onDone();
       else router.replace("/digest");
