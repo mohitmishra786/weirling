@@ -55,26 +55,27 @@ SIGNAL_LABELS = {
 
 
 def _top_signals(breakdown: dict, n: int = 2) -> list[str]:
-    """Return the top-n signal labels with their relative contribution share.
-
-    Contribution is each signal's share of the total unweighted signal strength
-    — honest about which signals drove the ranking without exposing the
-    per-user learned weights.
-    """
-    entries = [
-        (k, v) for k, v in breakdown.items() if k in SIGNAL_LABELS and isinstance(v, int | float)
-    ]
-    total = sum(v for _, v in entries)
-    sorted_signals = sorted(entries, key=lambda x: x[1], reverse=True)
-    out: list[str] = []
-    for k, v in sorted_signals[:n]:
-        label = SIGNAL_LABELS.get(k, k)
-        if total > 0:
-            pct = round((v / total) * 100)
-            out.append(f"{label} ({pct}%)")
-        else:
-            out.append(label)
-    return out
+    """Use the web card's stored explanation. Never turn raw features into percentages."""
+    contributions = breakdown.get("contributions") or {}
+    neutral = set(breakdown.get("no_data") or [])
+    ranked = sorted(
+        (
+            key
+            for key, value in contributions.items()
+            if key in SIGNAL_LABELS
+            and key not in neutral
+            and isinstance(value, int | float)
+            and value > 0
+        ),
+        key=contributions.get,
+        reverse=True,
+    )
+    if not ranked:
+        return []
+    explanation = breakdown.get("explanation") or breakdown.get("why_topics")
+    if isinstance(explanation, str) and explanation.strip():
+        return [explanation]
+    return [SIGNAL_LABELS[key] for key in ranked[:n]]
 
 
 def _limit_papers(items: list[DigestItem], content_map: dict) -> tuple[list[DigestItem], int]:

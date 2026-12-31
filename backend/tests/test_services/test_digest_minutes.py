@@ -36,6 +36,6 @@ def test_budget_counts_missing_estimates_and_prioritizes_lead_over_discovery():
 def test_estimate_is_never_an_email_ranking_reason():
     from app.services.digest.delivery import _top_signals
 
-    assert _top_signals({"semantic": 0.7, "edition_minutes": 5}) == [
-        "matches your interests (100%)"
+    assert _top_signals({"contributions": {"semantic": 0.7}, "edition_minutes": 5}) == [
+        "matches your interests"
     ]
