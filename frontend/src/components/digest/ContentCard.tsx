@@ -185,6 +185,7 @@ export function ContentCard({
       {whySummary && <p className="mt-2 text-sm text-prism-800 dark:text-prism-200">{whySummary}</p>}
       {perspectives.length > 0 && <details className="relative z-10 mt-2 text-sm">
         <summary className="cursor-pointer py-2">{perspectives.length} more covering this story</summary>
+        {typeof breakdown?.story_briefing === "string" && <p className="py-2">AI briefing · {breakdown.story_briefing}</p>}
         {perspectives.map((p, i) => <a className="block py-2 underline" key={i} href={p.url} target="_blank" rel="noopener noreferrer">{p.title} ↗</a>)}
       </details>}
       {/* Footer: why-this + feedback */}

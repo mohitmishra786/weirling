@@ -105,3 +105,58 @@ async def test_builder_attaches_perspectives(db_session):
     # the briefing lives in the per-digest payload, not on the item.
     assert payload["story_briefing"] is None
     assert a.summary_brief is None
+
+
+@pytest.mark.asyncio
+async def test_no_remote_work_for_unplaced_group():
+    from unittest.mock import AsyncMock, patch
+
+    from app.services.digest.builder import _brief_selected
+
+    a, b = ContentItem(id=uuid.uuid4()), ContentItem(id=uuid.uuid4())
+    payloads = {a.id: {}, b.id: {}}
+    with patch("app.services.digest.builder._brief_group", AsyncMock(return_value="brief")) as call:
+        await _brief_selected([(a, 1, {})], {a.id: [a], b.id: [b]}, payloads)
+    call.assert_awaited_once_with([a])
+    assert payloads[a.id]["story_briefing"] == "brief"
+    assert payloads[b.id] == {}
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("count", [5, 12, 30])
+async def test_batch_preserves_history_in_one_statement(db_session, count):
+    from sqlalchemy import event
+
+    from app.models.content import UserContentInteraction
+    from app.services.digest.builder import _surface_batch
+
+    user = User(email="batch@example.com", hashed_password="x")
+    items = [ContentItem(url=f"https://example.org/{i}", title=str(i)) for i in range(count)]
+    db_session.add_all([user, *items])
+    await db_session.flush()
+    db_session.add(
+        UserContentInteraction(
+            user_id=user.id,
+            content_item_id=items[0].id,
+            saved=True,
+            explicit_rating=1,
+            was_suggested=True,
+        )
+    )
+    await db_session.flush()
+    statements = []
+    connection = (await db_session.connection()).sync_connection
+
+    def record(*args):
+        statements.append(args[2])
+
+    event.listen(connection, "before_cursor_execute", record)
+    try:
+        await _surface_batch(db_session, user.id, [(item, 0.3, {}) for item in items])
+    finally:
+        event.remove(connection, "before_cursor_execute", record)
+    assert len(statements) == 1
+    rows = list(await db_session.scalars(select(UserContentInteraction)))
+    assert len(rows) == count and all(x.surfaced_in_digest and x.prs_score == 0.3 for x in rows)
+    old = next(x for x in rows if x.content_item_id == items[0].id)
+    assert old.saved and old.was_suggested and old.explicit_rating == 1
