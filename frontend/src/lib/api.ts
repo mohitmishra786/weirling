@@ -518,7 +518,7 @@ export const api = {
 
   preferences: {
     get: () => request<User>('/preferences'),
-    update: (data: Partial<User>) =>
+    update: (data: Partial<User> & { send_time_auto?: boolean }) =>
       request<User>('/preferences', {
         method: 'PUT',
         body: JSON.stringify(data),

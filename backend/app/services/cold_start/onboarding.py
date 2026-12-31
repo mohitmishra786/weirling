@@ -41,18 +41,20 @@ async def process_onboarding(
     #    otherwise extract from the interest text (LLM, then keyword fallback).
     if confirmed_topics:
         topics = list(dict.fromkeys(t.strip() for t in confirmed_topics if t.strip()))[:MAX_TOPICS]
-    else:
+    elif interest_text.strip():
         summarizer = LLMSummarizer()
         topics = await summarizer.extract_topics(interest_text)
         if not topics:
             topics = _fallback_topic_extract(interest_text)
+    else:
+        topics = []
 
     # 2. Embed topics and create initial nodes. Pack-name interests added while
     #    the reader picked packs earlier in this flow stand in for topics they
     #    hadn't confirmed yet; with confirmed topics they only add noise.
     if confirmed_topics:
         await _drop_pack_name_interests(user.id, topics, session)
-    topic_embeddings = await embedding_service.encode_batch_cached(topics)
+    topic_embeddings = await embedding_service.encode_batch_cached(topics) if topics else []
     for label, emb in zip(topics, topic_embeddings, strict=False):
         node = await graph_manager.get_or_create_node(
             user_id=user.id,

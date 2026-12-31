@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import { api, ApiError } from "../../../lib/api";
 import type { Digest } from "../../../lib/types";
 import { DigestView } from "../../../components/digest/DigestView";
-import { OnboardingWizard } from "../../../components/onboarding/OnboardingWizard";
+import { QuickSetup } from "../../../components/onboarding/QuickSetup";
 import { FirstDigestProgress } from "../../../components/onboarding/FirstDigestProgress";
 import { LogoMark } from "../../../components/ui/Logo";
 
@@ -114,7 +114,7 @@ export default function DigestPage() {
 
   if (needsOnboarding) {
     return (
-      <OnboardingWizard
+      <QuickSetup
         onDone={() => {
           setNeedsOnboarding(false);
           void loadDigest();
