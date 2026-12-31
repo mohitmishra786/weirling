@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useEffect, useState, useRef } from "react";
 import Link from "next/link";
 import { X } from "lucide-react";
 import type { Digest, DigestItem } from "../../lib/types";
@@ -141,6 +141,33 @@ export function DigestView({ digest, userCreatedAt }: DigestViewProps) {
   }, {});
 
   const [isNewUser, setIsNewUser] = useState(false);
+  const cards = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!cards.current || typeof IntersectionObserver === "undefined") return;
+    const visible = new Set<string>();
+    const sent = new Set<string>();
+    function report() {
+      if (document.visibilityState !== "visible") return;
+      const ids = [...visible].filter(id => !sent.has(id));
+      if (!ids.length) return;
+      ids.forEach(id => sent.add(id));
+      api.digest.expose(digest.id, ids).catch(() => ids.forEach(id => sent.delete(id)));
+    }
+    const observer = new IntersectionObserver(entries => {
+      for (const entry of entries) {
+        const id = (entry.target as HTMLElement).dataset.story!;
+        if (entry.isIntersecting && entry.intersectionRatio >= 0.15) visible.add(id);
+        else visible.delete(id);
+      }
+      report();
+    }, { threshold: 0.15 });
+    cards.current.querySelectorAll("[data-story]").forEach(node => observer.observe(node));
+    document.addEventListener("visibilitychange", report);
+    return () => {
+      observer.disconnect();
+      document.removeEventListener("visibilitychange", report);
+    };
+  }, [digest.id, shown]);
   const estimatedMinutes = digest.items.reduce((sum, { content, signal_breakdown }) => {
     const estimate = signal_breakdown?.edition_minutes;
     const minutes = typeof estimate === "number" ? estimate : content?.reading_time_minutes;
@@ -184,7 +211,7 @@ export function DigestView({ digest, userCreatedAt }: DigestViewProps) {
           screens and after them on phones, so a reader never scrolls past
           questions to reach today's reading. */}
       <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_20rem] xl:gap-10 2xl:grid-cols-[minmax(0,1fr)_24rem]">
-        <div className="min-w-0">
+        <div ref={cards} className="min-w-0">
           {isNewUser && showFirstDigest && (
             <FirstDigestBanner
               onDismiss={() => {

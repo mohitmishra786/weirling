@@ -156,10 +156,10 @@ async def deliver_digest(digest: Digest, user: User, session: AsyncSession) -> b
                 "position": di.position,
                 # Signed one-click actions (UX-04): title click-through goes
                 # through the instance so reading telemetry can follow.
-                "open_url": action_url(user.id, content.id, "open"),
-                "up_url": action_url(user.id, content.id, "up"),
-                "down_url": action_url(user.id, content.id, "down"),
-                "save_url": action_url(user.id, content.id, "save"),
+                "open_url": action_url(user.id, content.id, "open", edition=digest.id),
+                "up_url": action_url(user.id, content.id, "up", edition=digest.id),
+                "down_url": action_url(user.id, content.id, "down", edition=digest.id),
+                "save_url": action_url(user.id, content.id, "save", edition=digest.id),
             }
         )
 

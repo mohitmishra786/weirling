@@ -142,6 +142,14 @@ async def test_signup_and_reading_events_and_digest_opened_flag(client, db_sessi
 
     body = (await client.get(f"/api/v1/digest/{digest_id}", headers=headers)).json()
     assert body["ask_top5"] is True
+    assert not body["opened"]
+    for _ in range(2):
+        seen = await client.post(
+            f"/api/v1/digest/{digest_id}/exposure",
+            headers=headers,
+            json={"content_ids": [str(item_id)]},
+        )
+        assert seen.status_code == 204
     db_session.expire_all()
     assert (await db_session.get(Digest, digest_id)).opened is True  # was never set before
     await client.get(f"/api/v1/digest/{digest_id}", headers=headers)

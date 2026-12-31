@@ -68,3 +68,26 @@ describe("DigestView", () => {
     expect(screen.queryByText(/Your sources were quiet today/)).not.toBeInTheDocument();
   });
 });
+
+it("only reports visible cards, once per exposure", async () => {
+  const { api } = await import("../src/lib/api");
+  const expose = vi.fn().mockResolvedValue(undefined);
+  Object.assign(api.digest, { expose });
+  let report!: (entries: Partial<IntersectionObserverEntry>[]) => void;
+  vi.stubGlobal("IntersectionObserver", class {
+    constructor(cb: typeof report) { report = cb; }
+    observe() {}
+    disconnect() {}
+  });
+  try {
+    const { container } = render(<DigestView digest={digest({})} />);
+    const target = container.querySelector("[data-story]")!;
+    report([{ target, isIntersecting: false, intersectionRatio: 0 }]);
+    expect(expose).not.toHaveBeenCalled();
+    for (let i = 0; i < 2; i++) report([{ target, isIntersecting: true, intersectionRatio: 0.8 }]);
+    expect(expose).toHaveBeenCalledOnce();
+    expect(expose).toHaveBeenCalledWith("d1", [target.getAttribute("data-story")]);
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});

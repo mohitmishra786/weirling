@@ -199,7 +199,7 @@ async def test_exploration_pairs_are_inverse_propensity_weighted(db_session):
 
 
 @pytest.mark.asyncio
-async def test_opening_a_digest_marks_its_impressions_viewed(client, db_session):
+async def test_only_exposed_cards_are_viewed(client, db_session):
     data = {"email": f"v{uuid.uuid4().hex[:6]}@example.com", "password": "TestPass123!"}
     reg = await client.post("/api/v1/auth/register", json=data)
     headers = {"Authorization": f"Bearer {reg.json()['access_token']}"}
@@ -221,4 +221,19 @@ async def test_opening_a_digest_marks_its_impressions_viewed(client, db_session)
         .scalars()
         .all()
     )
-    assert flags and all(flags)
+    assert flags and not any(flags)
+    cid = await db_session.scalar(
+        select(DigestImpression.content_item_id)
+        .where(DigestImpression.digest_id == digest_id)
+        .limit(1)
+    )
+    seen = await client.post(
+        f"/api/v1/digest/{digest_id}/exposure", headers=headers, json={"content_ids": [str(cid)]}
+    )
+    assert seen.status_code == 204
+    viewed = await db_session.scalars(
+        select(DigestImpression.content_item_id).where(
+            DigestImpression.digest_id == digest_id, DigestImpression.viewed.is_(True)
+        )
+    )
+    assert list(viewed) == [cid]

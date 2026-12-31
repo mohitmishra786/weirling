@@ -21,8 +21,16 @@ ACTIONS = ("open", "up", "down", "save")
 DEFAULT_TTL_SECONDS = 30 * 24 * 3600  # 30 days
 
 
-def _signature(user_id: uuid.UUID | str, item_id: uuid.UUID | str, action: str, exp: int) -> str:
+def _signature(
+    user_id: uuid.UUID | str,
+    item_id: uuid.UUID | str,
+    action: str,
+    exp: int,
+    edition: uuid.UUID | None,
+) -> str:
     message = f"email-action:{user_id}:{item_id}:{action}:{exp}".encode()
+    if edition:
+        message += f":{edition}".encode()
     return hmac.new(
         key=get_settings().secret_key.encode(),
         msg=message,
@@ -37,13 +45,16 @@ def action_url(
     *,
     ttl_seconds: int = DEFAULT_TTL_SECONDS,
     now: float | None = None,
+    edition: uuid.UUID | None = None,
 ) -> str:
     if action not in ACTIONS:
         raise ValueError(f"unknown action: {action}")
     exp = int((now if now is not None else time.time()) + ttl_seconds)
-    sig = _signature(user_id, item_id, action, exp)
+    sig = _signature(user_id, item_id, action, exp, edition)
     base = get_settings().public_api_url.rstrip("/")
-    return f"{base}/api/v1/digest/e/{action}/{item_id}" f"?uid={user_id}&exp={exp}&sig={sig}"
+    return f"{base}/api/v1/digest/e/{action}/{item_id}" f"?uid={user_id}&exp={exp}&sig={sig}" + (
+        f"&edition={edition}" if edition else ""
+    )
 
 
 def verify_action(
@@ -54,6 +65,7 @@ def verify_action(
     sig: str,
     *,
     now: float | None = None,
+    edition: uuid.UUID | None = None,
 ) -> bool:
     if action not in ACTIONS:
         return False
@@ -61,7 +73,7 @@ def verify_action(
         return False
     if int(exp) < int(now if now is not None else time.time()):
         return False
-    return hmac.compare_digest(_signature(user_id, item_id, action, int(exp)), sig)
+    return hmac.compare_digest(_signature(user_id, item_id, action, int(exp), edition), sig)
 
 
 # Topic actions from the weekly email (#184): "less like this" / "keep it".

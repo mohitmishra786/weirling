@@ -421,6 +421,8 @@ export const api = {
   },
 
   digest: {
+    expose: (id: string, content_ids: string[]) =>
+      request<void>(`/digest/${id}/exposure`, { method: "POST", body: JSON.stringify({ content_ids }) }),
     latest: () => request<Digest>('/digest/latest'),
     /** Your digest vs newest-first over the last 7 days (#237). */
     vsNewest: () =>

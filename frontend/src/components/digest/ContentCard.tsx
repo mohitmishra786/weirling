@@ -95,7 +95,7 @@ export function ContentCard({
   const video = isVideo(content.url);
 
   return (
-    <article className="card card-hover group relative overflow-hidden p-4 sm:p-5">
+    <article data-story={content.id} className="card card-hover group relative overflow-hidden p-4 sm:p-5">
       {/* Left accent stripe — visual marker for the section/rank band */}
       <div
         className={`absolute left-0 top-0 h-full w-1 bg-gradient-to-b ${accent}`}
