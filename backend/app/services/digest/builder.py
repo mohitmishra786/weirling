@@ -15,6 +15,7 @@ from app.models.digest import Digest, DigestFeedbackPrompt, DigestImpression, Di
 from app.models.source import Source
 from app.models.user import User
 from app.services.digest.sections import SectionBuilder, _minutes
+from app.services.ingestion.observe import timed_stage
 from app.services.ranking.engine import rank_content_for_user
 from app.utils.logging import get_logger
 
@@ -503,7 +504,8 @@ async def build_digest(user: User, session: AsyncSession) -> Digest:
     limit = max(user.digest_max_items * 3, 60)
     per_feed = get_settings().digest_per_source_cap
     serendipity_ids = {item.id for item in serendipity_items}
-    everything = await rank_content_for_user(user, all_items, session, limit=len(all_items))
+    with timed_stage("rank"):
+        everything = await rank_content_for_user(user, all_items, session, limit=len(all_items))
     for item, _prs, breakdown in everything:
         if item.id in serendipity_ids:
             breakdown["_serendipity_candidate"] = True

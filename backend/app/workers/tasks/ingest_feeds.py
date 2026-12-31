@@ -2,8 +2,10 @@ from __future__ import annotations
 
 import asyncio
 import random
+import time
 import uuid
 from datetime import UTC, datetime, timedelta
+from urllib.parse import urlsplit
 
 from app.utils.logging import get_logger
 from app.workers.celery_app import celery_app
@@ -66,7 +68,36 @@ async def _safe_rollback(session, what: str) -> None:
 @celery_app.task(name="app.workers.tasks.ingest_feeds.ingest_user_sources", bind=True)
 def ingest_user_sources(self, user_id: str) -> dict:
     """Fetch one user's sources now, regardless of schedule (first digest, #102)."""
+    queued = (self.request.headers or {}).get("queued_at")
+    if queued:
+        logger.info("first_import queue_ms=%d", max(0, (time.time() - queued) * 1000))
     return asyncio.run(_ingest_all_feeds_async(user_id=uuid.UUID(user_id)))
+
+
+async def _poll_hosts(targets, poll, concurrency=4) -> int:
+    """One coroutine per slot, at most one active poll per hostname in this import."""
+    from collections import deque
+
+    groups = {}
+    for model, key, url in targets:
+        try:
+            host = urlsplit(url or "").hostname
+        except ValueError:
+            host = None
+        groups.setdefault(host, deque()).append((model, key))
+
+    pending = deque(groups.values())
+
+    async def worker():
+        count = 0
+        while pending:
+            group = pending.popleft()
+            count += await poll(*group.popleft())
+            if group:
+                pending.append(group)
+        return count
+
+    return sum(await asyncio.gather(*(worker() for _ in range(min(concurrency, len(groups))))))
 
 
 async def _ingest_all_feeds_async(user_id: uuid.UUID | None = None) -> dict:
@@ -87,8 +118,10 @@ async def _ingest_all_feeds_async(user_id: uuid.UUID | None = None) -> dict:
         await session.commit()
 
         followed = exists().where(Source.feed_id == Feed.id, Source.is_active == True)
-        feed_query = select(Feed.id).where(Feed.is_active == True, followed)
-        newsletter_query = select(Source.id).where(
+        feed_query = select(Feed.id, Feed.feed_url, Feed.url).where(
+            Feed.is_active == True, followed
+        )
+        newsletter_query = select(Source.id, Source.feed_url, Source.url).where(
             Source.is_active == True, Source.source_type == "newsletter"
         )
         if user_id is not None:
@@ -108,40 +141,64 @@ async def _ingest_all_feeds_async(user_id: uuid.UUID | None = None) -> dict:
             newsletter_query = newsletter_query.where(
                 or_(Source.next_poll_at.is_(None), Source.next_poll_at <= now)
             )
-        feed_ids = [row[0] for row in (await session.execute(feed_query)).all()]
-        newsletter_ids = [row[0] for row in (await session.execute(newsletter_query)).all()]
-    logger.info(f"Ingesting {len(feed_ids)} feeds and {len(newsletter_ids)} newsletter sources")
+        feeds = (await session.execute(feed_query)).all()
+        newsletters = (await session.execute(newsletter_query)).all()
 
-    # One session and one commit per feed or source: a failure in one (bad
-    # feed, constraint violation, extraction crash) can never discard
-    # another's items or its poll-schedule update (#100).
-    total_new = 0
-    for model, ids in ((Feed, feed_ids), (Source, newsletter_ids)):
-        for target_id in ids:
-            new_ids: list[uuid.UUID] = []
-            async with AsyncSessionLocal() as session:
-                try:
-                    target = await session.get(model, target_id)
-                    if target is None:
-                        continue
+    async def poll(model, target_id):
+        async with AsyncSessionLocal() as session:
+            try:
+                target = await session.get(model, target_id, with_for_update={"skip_locked": True})
+                if target is None or not target.is_active:
+                    return 0
+                # An import and setup completion can both queue this feed. Reuse
+                # fresh shared work and keep scheduled 429/error backoffs intact.
+                if user_id is not None and (
+                    (
+                        target.last_fetched_at
+                        and target.last_fetched_at >= now - timedelta(minutes=5)
+                    )
+                    or (
+                        target.fetch_error_count
+                        and target.next_poll_at
+                        and target.next_poll_at > now
+                    )
+                ):
                     if model is Feed:
-                        new_ids = await _ingest_feed(target, session, rng)
-                    else:
-                        new_ids = await _ingest_source(target, session, rng)
-                    await session.commit()
-                except Exception as e:
-                    await _safe_rollback(session, f"{model.__name__.lower()} {target_id}")
-                    logger.error(f"Failed to ingest {model.__name__.lower()} {target_id}: {e}")
-                    await _record_source_failure(target_id, rng, str(e), model=model)
-                    continue
-            total_new += len(new_ids)
-            _enqueue_embeddings(new_ids)
+                        from app.services.ingestion.feeds import mirror, subscribers
+
+                        mirror(target, await subscribers(session, target.id))
+                        await session.commit()
+                    return 0
+                if model is Feed:
+                    new_ids = await _ingest_feed(target, session, rng)
+                else:
+                    new_ids = await _ingest_source(target, session, rng)
+                await session.commit()
+            except Exception as e:
+                await _safe_rollback(session, f"{model.__name__.lower()} {target_id}")
+                logger.error(f"Failed to ingest {model.__name__.lower()} {target_id}: {e}")
+                await _record_source_failure(target_id, rng, str(e), model=model)
+                return 0
+        _enqueue_embeddings(new_ids)
+        return len(new_ids)
+
+    targets = [(Feed, key, feed_url or url) for key, feed_url, url in feeds]
+    targets.extend((Source, key, feed_url or url) for key, feed_url, url in newsletters)
+    if user_id is None:
+        # Preserve the scheduler's paid-first order and normal load.
+        total_new = 0
+        for model, key, _ in targets:
+            total_new += await poll(model, key)
+    else:
+        from app.config import get_settings
+
+        total_new = await _poll_hosts(targets, poll, get_settings().first_import_concurrency)
 
     logger.info(f"Ingested {total_new} new items")
     return {
         "new_items": total_new,
-        "feeds_processed": len(feed_ids),
-        "sources_processed": len(feed_ids) + len(newsletter_ids),
+        "feeds_processed": len(feeds),
+        "sources_processed": len(feeds) + len(newsletters),
     }
 
 

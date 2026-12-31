@@ -621,6 +621,8 @@ export interface CalibrationItem {
 }
 
 export interface FirstDigestStatus {
+  failed?: number;
+  preview?: { id: string; title: string } | null;
   sources_total: number;
   sources_fetched: number;
   items: number;

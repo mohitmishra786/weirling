@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
+import Link from "next/link";
 import { Check } from "lucide-react";
 import { api, type FirstDigestStatus } from "../../lib/api";
 
@@ -37,6 +38,7 @@ function Step({ done, active, label }: { done: boolean; active: boolean; label: 
  * shows real counts while the user's sources are fetched, read and ranked.
  */
 export function FirstDigestProgress({ onReady }: Props) {
+  const firstCard = useRef(false);
   const [status, setStatus] = useState<FirstDigestStatus | null>(null);
   const [offline, setOffline] = useState(false);
   const [stalled, setStalled] = useState(false);
@@ -61,6 +63,10 @@ export function FirstDigestProgress({ onReady }: Props) {
         if (cancelled) return;
         setOffline(false);
         setStatus(s);
+        if (!firstCard.current && (s.preview || s.digest_id) && started.current !== null) {
+          firstCard.current = true;
+          performance.measure?.("weirling-first-card", {start: Math.max(0, performance.now() - (Date.now() - started.current))});
+        }
         if (s.digest_id) {
           onReadyRef.current();
           return;
@@ -115,6 +121,11 @@ export function FirstDigestProgress({ onReady }: Props) {
         />
         <Step done={Boolean(status?.digest_id)} active={Boolean(status?.ready)} label="Ranking for you" />
       </ul>
+      {status?.preview && <div className="card mt-4 max-w-md p-4 text-left">
+        <p className="text-sm">From your feed · Ranking is still in progress</p>
+        <Link href={`/read/${status.preview.id}`} className="block py-2 font-serif text-lg underline [overflow-wrap:anywhere]">{status.preview.title}</Link>
+      </div>}
+      {Boolean(status?.failed) && <Link href="/sources" className="my-3 underline">{status?.failed} sources need attention</Link>}
       {offline && <p role="status">Connection interrupted. Retrying…</p>}
       {(offline || stalled) && <button className="underline" onClick={() => location.reload()}>Retry now</button>}
       {stalled && (

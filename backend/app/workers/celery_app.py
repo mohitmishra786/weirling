@@ -8,6 +8,14 @@ from app.utils.observability import init_sentry
 settings = get_settings()
 
 
+@signals.before_task_publish.connect(sender="app.workers.tasks.ingest_feeds.ingest_user_sources")
+def _stamp_import(headers=None, **kwargs):
+    import time
+
+    if headers is not None:
+        headers["queued_at"] = time.time()
+
+
 @signals.setup_logging.connect
 def _use_app_logging(**_kwargs) -> None:
     # Connecting this stops Celery installing its own stderr handler. Workers
