@@ -342,7 +342,7 @@ function LandingSections() {
   const steps = [
     {
       title: "Bring everything you follow",
-      body: "Forward your newsletters to your own Weirling address, import your feeds, and add the writers you follow on Substack, YouTube, Medium, Bluesky, Mastodon and GitHub.",
+      body: "Import your feeds and add the writers you follow on Substack, YouTube, Medium, Bluesky, Mastodon and GitHub.",
     },
     {
       title: "It reads all of it",
@@ -413,6 +413,10 @@ function LandingSections() {
         <h2 id="pricing-heading" className="font-playfair text-4xl italic sm:text-5xl">
           Simple pricing
         </h2>
+        <p className="mt-3 text-white/80">
+          {state?.newsletter_configured ? "Verify your email before forwarding newsletters to your personal address." :
+            "Newsletter forwarding requires an enabled mail receiver. Check availability in Sources."}
+        </p>
         <p className="mt-4 text-white/70">
           {state?.hosted && state.open ? "30 days free with everything in Pro. No card needed to start." :
             state?.invite_required ? <>Invitation required. <a className="underline" href="/register">I have a code</a></> : "Hosted plans. Check availability before signing up."}
@@ -422,7 +426,7 @@ function LandingSections() {
             name="Reader"
             price="$6"
             yearly="or $54 a year"
-            points={["500 feeds", "200 AI summaries a day", "100 newsletters a day", "Daily or weekly digest"]}
+            points={["500 feeds", "200 AI summaries a day", "100 newsletters a day where enabled", "Daily or weekly digest"]}
           />
           <PlanCard
             name="Pro"
@@ -460,7 +464,7 @@ function LandingSections() {
             No paywall tricks. You get the feed text, a summary and a link to the original.
           </li>
           <li className="rounded-2xl border border-white/10 p-5">
-            No ads, no selling your reading data, and no third-party trackers.
+            No ads or sale of your reading data. See our privacy notice for performance monitoring.
           </li>
         </ul>
         <div className="mt-12 flex flex-wrap items-center gap-6">

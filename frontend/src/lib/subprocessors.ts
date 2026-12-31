@@ -60,7 +60,7 @@ export const SUBPROCESSORS: Subprocessor[] = [
     dataSent: "Traffic in transit, request metadata (IP address, pages requested), encrypted backups",
     location: "Global network",
     termsNotes:
-      "No Cloudflare Web Analytics: no third-party analytics run in the browser. Backups are encrypted before upload.",
+      "The hosted site can load Cloudflare Web Analytics to report page URLs and browser performance timings. Backups are encrypted before upload.",
   },
   {
     service: "Lemon Squeezy / Paddle",

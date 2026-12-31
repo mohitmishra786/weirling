@@ -249,6 +249,7 @@ export const api = {
         mode: string;
         open: boolean;
         invite_required: boolean;
+        newsletter_configured?: boolean;
         first_account?: boolean;
         hosted?: boolean;
         demo_mode?: boolean;

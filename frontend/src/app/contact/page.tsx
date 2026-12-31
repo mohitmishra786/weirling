@@ -13,6 +13,7 @@ export default function ContactPage() {
       .then((info) => {
         setGrievanceEmail(info.grievance_contact_email);
       })
+      .catch(() => setGrievanceEmail(null))
       .finally(() => {
         setLoading(false);
       });
@@ -21,7 +22,8 @@ export default function ContactPage() {
   return (
     <main id="main-content" className="mx-auto max-w-3xl px-5 py-12 text-stone-800 dark:text-stone-100">
       <div className="mb-6 rounded-md border border-amber-200 bg-amber-50 p-4 text-xs text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200">
-        <strong>Template: not legal advice.</strong> Review with counsel for your specific operating jurisdiction.
+        For hosted access, email <a className="underline" href="mailto:hello@weirling.com">hello@weirling.com</a>.
+        Keep private feeds, newsletter addresses and account details out of public issues.
       </div>
 
       <h1 className="font-playfair text-3xl font-bold">Contact</h1>

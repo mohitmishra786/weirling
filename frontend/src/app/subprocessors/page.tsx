@@ -16,13 +16,13 @@ export default function SubprocessorsPage() {
         Template: not legal advice. Have counsel review and adapt before offering a hosted service.
       </p>
       <p className="mt-4 text-stone-600 dark:text-stone-300">
-        Weirling integrates the third-party services listed below to deliver content aggregation,
+        The providers in use depend on the instance and its enabled features. Weirling can use these services to deliver content aggregation,
         AI-assisted summarization, newsletter processing, and subscription management. This page records
         what data each service receives, where processing occurs, and relevant terms.
       </p>
 
       <section className="mt-8" aria-labelledby="subprocessors-table">
-        <h2 id="subprocessors-table" className="text-xl font-semibold">Active Subprocessors</h2>
+        <h2 id="subprocessors-table" className="text-xl font-semibold">Service providers and optional integrations</h2>
         <div className="mt-4 overflow-x-auto">
           <table className="w-full text-left text-sm border-collapse">
             <caption className="sr-only">List of subprocessors and third-party services</caption>

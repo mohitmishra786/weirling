@@ -166,3 +166,18 @@ authentication. See [SECURITY.md](https://github.com/mohitmishra786/weirling/blo
 ## Changes
 
 Material changes to this policy will be reflected here with an updated date.
+
+### Hosted performance reporting
+
+On weirling.com the network provider can inject Cloudflare Web Analytics,
+which reports page URLs and browser performance measurements independently
+of the application's own product events. A guest browser check on 31 December
+2026 observed the script and a successful POST to /cdn-cgi/rum. Self-hosting
+does not install that script. Operators should check their proxy settings.
+
+Before deployment, verify the intended zone configuration, processing terms,
+retention, support address and enabled providers with the operator. Run
+`python scripts/check_browser_analytics.py https://weirling.com` in a
+Playwright environment. Set `--expect off` after turning off injection.
+Check both guest and signed-in pages in the browser before making any
+site-wide absence claim. Do not publish request bodies, tokens or private URLs.
