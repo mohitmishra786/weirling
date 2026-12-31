@@ -79,3 +79,13 @@ buy, each out of 20 invited. Report 99% test delivery against actual scheduled
 volume. Pause on private content leakage, invented recommendations or repeated
 essential misses. Publish the denominator, nonresponses, costs, real payments,
 uncertainty and decision in PROGRESS only after the observation window closes.
+
+## Extraction trial
+
+Leave `FAST_CITATION_CLEANER` unset for the baseline. Run
+`python -m scripts.bench_citations` from backend with the project dependencies.
+The comparison alternates order and checks complete extraction results, including
+whitespace and method. Count eligible requests and fallbacks in worker logs.
+Enable with value 1 on a test worker only after checking actual citation share,
+peak memory under concurrent load, nested references, attribution, code, tables
+and multilingual output. Revert by unsetting the flag and restarting that worker.

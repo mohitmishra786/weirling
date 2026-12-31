@@ -7,6 +7,8 @@ caller's last step: pass the rendered HTML in and label it ``playwright``.
 
 from __future__ import annotations
 
+import logging
+import os
 from dataclasses import dataclass
 
 from bs4 import BeautifulSoup
@@ -70,10 +72,40 @@ _CITATION_SELECTORS = (
 _CITATION_HINTS = ("mw-references-wrap", 'class="reference"', "reflist", "mw-cite-backlink")
 
 
+def _fast_strip(markup: str) -> str | None:
+    from lxml import etree, html
+
+    if len(markup) > 4_000_000 or "\x00" in markup:
+        return None
+    try:
+        root = html.document_fromstring(
+            markup, parser=html.HTMLParser(no_network=True, recover=False, huge_tree=False)
+        )
+        for node in root.xpath("//*[@class]"):
+            names = set((node.get("class") or "").split())
+            if (
+                names.intersection({"reflist", "mw-references-wrap", "mw-cite-backlink"})
+                or (node.tag == "ol" and "references" in names)
+                or (node.tag == "sup" and "reference" in names)
+            ):
+                if node.getparent() is None:
+                    return None
+                # Preserve punctuation and text following a citation.
+                node.drop_tree()
+        return html.tostring(root, encoding="unicode")
+    except (etree.LxmlError, ValueError, UnicodeError):
+        return None
+
+
 def strip_citations(html: str) -> str:
     """Remove MediaWiki reference lists and citation markers, if present."""
     if not html or not any(hint in html for hint in _CITATION_HINTS):
         return html
+    if os.getenv("FAST_CITATION_CLEANER") == "1":
+        cleaned = _fast_strip(html)
+        if cleaned is not None:
+            return cleaned
+        logging.getLogger(__name__).info("citation_cleaner fallback")
     soup = BeautifulSoup(html, "html.parser")
     for selector in _CITATION_SELECTORS:
         for element in soup.select(selector):
@@ -89,12 +121,14 @@ def extract_html(
     rendered_html: str | None = None,
 ) -> Extraction:
     kind = page_type_of(html or rendered_html or "")
-    html = strip_citations(html)
-    rendered_html = strip_citations(rendered_html) if rendered_html else rendered_html
     feed = (feed_text or "").strip()
     if len(feed.split()) >= MIN_FEED_WORDS:
         return Extraction(feed, "feed", 0.95, "article" if kind == "unknown" else kind)
 
+    logging.getLogger(__name__).info(
+        "citation_cleaner eligible=%d", any(hint in (html or "") for hint in _CITATION_HINTS)
+    )
+    html = strip_citations(html)
     extracted = _trafilatura(html, url)
     if len(extracted.split()) >= MIN_USEFUL_WORDS:
         return Extraction(extracted, "trafilatura", 0.8, kind)
@@ -104,6 +138,7 @@ def extract_html(
         return Extraction(readable, "readability", 0.6, kind)
 
     if rendered_html:
+        rendered_html = strip_citations(rendered_html)
         rendered_text = _trafilatura(rendered_html, url) or _readability(rendered_html)
         if len(rendered_text.split()) >= MIN_USEFUL_WORDS:
             return Extraction(rendered_text, "playwright", 0.5, page_type_of(rendered_html))
