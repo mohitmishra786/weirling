@@ -478,6 +478,7 @@ export const api = {
         `/feedback/interaction/${contentItemId}`
       ),
     interaction: (data: {
+      digest_id?: string;
       content_item_id: string;
       read_completion_pct?: number;
       time_on_page_seconds?: number;

@@ -140,6 +140,8 @@ async def _record_email_action(
     await session.flush()
     await product_metrics.track_interaction(session, before, interaction)
     await _mark_digest_opened_from_email(user, item_id, session, edition)
+    if edition and action in ("up", "down"):
+        await product_metrics.edition_rating(session, user.id, edition, item_id, action == "up")
     return interaction
 
 

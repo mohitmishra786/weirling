@@ -25,6 +25,7 @@ export function adjustableTopics(content: Pick<ContentItem, "summary_source" | "
 
 interface ContentCardProps {
   content: ContentItem;
+  digestId?: string;
   prsScore?: number | null;
   signalBreakdown?: Record<string, unknown>;
   isDiscovery?: boolean;
@@ -34,6 +35,7 @@ interface ContentCardProps {
 
 export function ContentCard({
   content,
+  digestId,
   prsScore,
   signalBreakdown,
   isDiscovery,
@@ -238,7 +240,7 @@ export function ContentCard({
           <span />
         )}
         <div className="relative z-10">
-          <FeedbackBar contentItemId={content.id} topics={adjustableTopics(content)} />
+          <FeedbackBar digestId={digestId} contentItemId={content.id} topics={adjustableTopics(content)} />
         </div>
       </div>
     </article>

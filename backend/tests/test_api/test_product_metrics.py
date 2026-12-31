@@ -289,3 +289,53 @@ async def test_events_are_exported_and_deleted_with_the_account(client, db_sessi
     with patch("app.utils.email.send_email", AsyncMock(return_value=True)):
         assert (await client.delete("/api/v1/account", headers=headers)).status_code == 204
     assert await _events(db_session, user_id=uid) == []
+
+
+@pytest.mark.asyncio
+async def test_activation_counts_one_story_and_includes_unfinished_accounts(
+    db_session, hosted, monkeypatch
+):
+    monkeypatch.setattr(get_settings(), "demo_mode", True)
+    monkeypatch.setattr(get_settings(), "demo_user_email", "test3@example.org")
+    from app.models.user import User
+
+    users = [
+        User(
+            email=f"test{i}@example.org",
+            hashed_password="x",
+            digest_frequency="weekly",
+            created_at=NOW - timedelta(days=d),
+        )
+        for i, d in enumerate([16, 2, 0, 18])
+    ]
+    db_session.add_all(users)
+    await db_session.flush()
+    digest = await _digest_with_items(db_session, users[0].id, n=1)
+    item = await db_session.scalar(
+        select(DigestItem.content_item_id).where(DigestItem.digest_id == digest.id)
+    )
+    await pm.edition_rating(db_session, users[1].id, digest.id, item, True)
+    await db_session.flush()
+    assert not await _events(db_session, "edition_rating", users[1].id)
+    await db_session.refresh(users[0])
+    for delay in (timedelta(minutes=2), timedelta(days=8)):
+        db_session.add(
+            ProductEvent(
+                user_id=users[0].id,
+                event="edition_rating",
+                props={"useful": True},
+                created_at=users[0].created_at + delay,
+            )
+        )
+    await db_session.flush()
+    assert await pm.activation(db_session, NOW) == [
+        {
+            "cadence": "weekly",
+            "eligible": 2,
+            "useful": 1,
+            "unanswered": 1,
+            "median_minutes": 2,
+            "mature": 1,
+            "week_two": 1,
+        }
+    ]

@@ -84,6 +84,19 @@ export default function ProductMetricsPage() {
       )}
       {data && (
         <>
+          {data.activation?.length ? (
+            <section className="mt-6">
+              <h2 className="text-lg font-semibold">First useful edition</h2>
+              <p className="text-sm">New accounts in the past 30 days by current schedule. Includes incomplete setup. A helpful rating on any edition pick counts once per reader.</p>
+              {data.activation.map(row => (
+                <div key={row.cadence} className="mt-3 border-l-2 pl-3 text-sm">
+                  <strong>{row.cadence.replaceAll("_", " ")}</strong>
+                  <p>{row.useful}/{row.eligible} useful within 24 hours · {row.unanswered} unanswered · median {num(row.median_minutes, " min")}</p>
+                  <p>{row.week_two}/{row.mature} confirmed a useful read in days 8 to 14</p>
+                </div>
+              ))}
+            </section>
+          ) : null}
           <dl className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
             {CARDS.map((c) => (
               <div key={c.key} className="card p-4" data-testid={`metric-${c.key}`}>

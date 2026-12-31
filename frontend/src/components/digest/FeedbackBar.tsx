@@ -5,6 +5,7 @@ import { api } from "../../lib/api";
 
 interface FeedbackBarProps {
   contentItemId: string;
+  digestId?: string;
   /** Item topic labels; enables the More/Less like-this quick actions (UX-06). */
   topics?: string[];
   onFeedback?: () => void;
@@ -18,7 +19,7 @@ const REASONS = [
   { value: "clickbait", label: "Clickbait" },
 ];
 
-export function FeedbackBar({ contentItemId, topics, onFeedback }: FeedbackBarProps) {
+export function FeedbackBar({ contentItemId, digestId, topics, onFeedback }: FeedbackBarProps) {
   const [rated, setRated] = useState<number | null>(null);
   const [showReasons, setShowReasons] = useState(false);
   const [saved, setSaved] = useState(false);
@@ -47,7 +48,7 @@ export function FeedbackBar({ contentItemId, topics, onFeedback }: FeedbackBarPr
   const rate = async (rating: number) => {
     setRated(rating);
     if (rating === -1) setShowReasons(true);
-    await api.feedback.interaction({ content_item_id: contentItemId, explicit_rating: rating });
+    await api.feedback.interaction({ content_item_id: contentItemId, digest_id: digestId, explicit_rating: rating });
     onFeedback?.();
   };
 

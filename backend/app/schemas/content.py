@@ -59,6 +59,7 @@ class ContentItemFullRead(ContentItemRead):
 
 
 class UserContentInteractionCreate(BaseModel):
+    digest_id: uuid.UUID | None = None
     content_item_id: uuid.UUID
     read_completion_pct: float | None = None
     time_on_page_seconds: int | None = None

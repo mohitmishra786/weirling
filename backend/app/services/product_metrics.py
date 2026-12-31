@@ -39,6 +39,7 @@ EVENTS = (
     "trial_converted",
     "cancel",
     "top5_rating",
+    "edition_rating",
 )
 FINISHED = 0.7  # the North Star's "fully read" (composite completion)
 
@@ -287,7 +288,60 @@ async def dashboard(session: AsyncSession, days: int = 30) -> dict[str, Any]:
     return {
         "enabled": enabled(),
         "now": await current(session, now),
+        "activation": await activation(session, now) if enabled() else [],
         "targets": TARGETS,
         "events_last_30_days": await event_counts(session, now - timedelta(days=30), now),
         "series": series,
     }
+
+
+async def edition_rating(session, user_id, digest_id, item_id, useful: bool) -> None:
+    """Only credit feedback on an actual member of the reader's edition."""
+    from app.models.digest import Digest, DigestItem
+
+    if enabled() and await session.scalar(
+        select(DigestItem.id)
+        .join(Digest, DigestItem.digest_id == Digest.id)
+        .where(
+            Digest.user_id == user_id, Digest.id == digest_id, DigestItem.content_item_id == item_id
+        )
+        .limit(1)
+    ):
+        await track(session, user_id, "edition_rating", digest_id=str(digest_id), useful=useful)
+
+
+async def activation(session, now: datetime) -> list[dict]:
+    """One row per account before aggregation. Keep nonrespondents and exclude censored windows."""
+    from sqlalchemy import text
+
+    rows = await session.execute(
+        text("""
+        WITH accounts AS (
+          SELECT u.id, u.digest_frequency, u.created_at,
+            min(e.created_at) FILTER (WHERE e.props->>'useful' = 'true'
+                AND e.created_at < u.created_at + interval '24 hours') AS useful_at,
+            count(e.id) FILTER (WHERE e.created_at < u.created_at + interval '24 hours') AS replies,
+            bool_or(e.props->>'useful' = 'true' AND e.created_at >= u.created_at + interval '7 days'
+                AND e.created_at < u.created_at + interval '14 days') AS returned
+          FROM users u LEFT JOIN product_events e ON e.user_id = u.id
+            AND e.event = 'edition_rating' AND e.created_at >= u.created_at AND e.created_at <= :now
+          WHERE u.email <> :demo_email AND u.created_at >= :start AND u.created_at <= :eligible
+          GROUP BY u.id
+        )
+        SELECT digest_frequency AS cadence, count(*) AS eligible, count(useful_at) AS useful,
+            count(*) FILTER (WHERE replies=0) AS unanswered,
+            round((percentile_cont(0.5) WITHIN GROUP (
+                ORDER BY extract(epoch FROM useful_at - created_at)/60))::numeric, 1)::float AS median_minutes,
+            count(*) FILTER (WHERE created_at <= :mature) AS mature,
+            count(*) FILTER (WHERE created_at <= :mature AND returned) AS week_two
+        FROM accounts GROUP BY digest_frequency ORDER BY digest_frequency
+    """),
+        {
+            "now": now,
+            "start": now - timedelta(days=30),
+            "eligible": now - timedelta(days=1),
+            "demo_email": get_settings().demo_user_email if get_settings().demo_mode else "",
+            "mature": now - timedelta(days=14),
+        },
+    )
+    return [dict(row) for row in rows.mappings()]

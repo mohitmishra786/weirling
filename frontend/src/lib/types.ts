@@ -156,6 +156,10 @@ export interface Digest {
 
 /** First-party product metrics for the instance owner (#131). */
 export interface ProductDashboard {
+  activation?: Array<{
+    cadence: string; eligible: number; useful: number; unanswered: number;
+    median_minutes: number | null; week_two: number; mature: number;
+  }>;
   enabled: boolean;
   now: {
     weekly_satisfied_readers: number;
