@@ -183,13 +183,9 @@ def _is_digest_time_for_user(user, *, now: datetime | None = None) -> bool:
 
     `now` is injectable for tests; production uses the real clock.
     """
-    import zoneinfo
+    from app.utils.timezones import zone_for
 
-    try:
-        tz = zoneinfo.ZoneInfo(user.timezone or "UTC")
-    except Exception:
-        tz = zoneinfo.ZoneInfo("UTC")
-
+    tz = zone_for(user.timezone)
     now_local = (now or datetime.now(tz)).astimezone(tz)
     now_minutes = now_local.hour * 60 + now_local.minute
     for preferred in _preferred_slots(user):
@@ -241,14 +237,13 @@ def learn_send_times() -> dict:
 
 
 async def _learn_send_times_async() -> dict:
-    import zoneinfo
-
     from sqlalchemy import select
 
     from app.database import AsyncSessionLocal
     from app.models.content import UserContentInteraction
     from app.models.user import User
     from app.services.ranking.contract import preferred_hour
+    from app.utils.timezones import zone_for
 
     async with AsyncSessionLocal() as session:
         result = await session.execute(
@@ -270,11 +265,7 @@ async def _learn_send_times_async() -> dict:
             if len(opened_at_rows) < LEARN_MIN_OPENS:
                 continue
 
-            try:
-                tz = zoneinfo.ZoneInfo(user.timezone or "UTC")
-            except Exception:
-                tz = zoneinfo.ZoneInfo("UTC")
-
+            tz = zone_for(user.timezone)
             local_hours = [opened.astimezone(tz).hour for opened in opened_at_rows]
             learned = preferred_hour(local_hours, default=user.digest_time_morning.hour)
             if learned != user.digest_time_morning.hour:

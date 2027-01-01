@@ -210,3 +210,25 @@ async def test_single_user_digest_includes_a_discovery_item(db_session, monkeypa
     d, c = found[0]
     assert c.url == "https://elsewhere.example/gem"
     assert (d.signal_breakdown or {}).get("discovered_via") == "a link in mine.example"
+
+
+@pytest.mark.asyncio
+async def test_nul_characters_in_a_fetched_page_do_not_stop_the_refresh(db_session):
+    """Postgres refuses NUL in text; one such page used to abort every day's run."""
+    user, src = await _reader(db_session)
+    url = f"https://elsewhere.example/{uuid.uuid4().hex}"
+    await _finished(db_session, user, src, f"See {url}")
+
+    async def scrape(link):
+        return RawContentItem(
+            url=link, title="A\x00 title", full_text="\x00" + ARTICLE, word_count=400
+        )
+
+    async def no_feed(_url):
+        return []
+
+    ids = await refresh_for_user(user.id, db_session, scrape=scrape, fetch_feed=no_feed)
+    assert len(ids) == 1
+    item = await db_session.get(ContentItem, ids[0])
+    assert item.title == "A title"
+    assert item.full_text == ARTICLE

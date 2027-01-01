@@ -24,6 +24,9 @@ pydantic==2.14.4
 pydantic-settings==2.16.3
 email-validator==2.4.0
 
+# Old timezone names (Asia/Calcutta) that Debian's tzdata leaves out
+tzdata==2026.6
+
 # Cache / Queue
 # kombu 5.7 (required by celery 5.7) needs redis-py >=6.4,<9; kombu is
 # pinned so a new release can't change the Redis client under us.
