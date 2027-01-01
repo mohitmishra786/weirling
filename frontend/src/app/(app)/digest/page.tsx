@@ -143,12 +143,10 @@ export default function DigestPage() {
         </p>
         <button
           onClick={generate}
-          disabled={generating}
           className="btn-primary mt-6 px-6 py-2.5"
         >
           Generate digest
         </button>
-        {error && <p className="mt-4 text-sm text-red-600 dark:text-red-300">{error}</p>}
       </div>
     );
   }
