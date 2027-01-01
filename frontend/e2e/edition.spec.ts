@@ -1,5 +1,8 @@
 import { expect, test } from "@playwright/test";
 
+// Route the fixture API through Playwright, outside the offline cache.
+test.use({ serviceWorkers: "block" });
+
 test("an older edition survives a source-only read, next and return", async ({ page, baseURL }) => {
   const edition = "00000000-0000-4000-8000-000000000010";
   const items = [1, 2].map((n) => {
