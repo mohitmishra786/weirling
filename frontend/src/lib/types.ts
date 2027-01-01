@@ -36,6 +36,8 @@ export interface Source {
   trust_weight: number;
   is_active: boolean;
   last_fetched_at: string | null;
+  latest_article_at?: string | null;
+  next_poll_at?: string | null;
   last_error_at: string | null;
   last_error: string | null;
   fetch_error_count: number;

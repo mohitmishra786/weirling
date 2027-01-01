@@ -21,3 +21,11 @@ describe("source health (#240)", () => {
     expect(screen.getByRole("button", { name: "Fix this feed" })).toBeInTheDocument();
   });
 });
+
+it("distinguishes quiet success from an automatic retry", () => {
+  const time = "2026-12-31T21:00:00Z";
+  const feeds = [source({last_fetched_at: time, items_per_week: 0}), source({id: "2", health:"degraded", next_poll_at: time})];
+  render(<SourceList sources={feeds} onUpdated={() => {}} onDeleted={() => {}} />);
+  expect(screen.getByText(/Checked successfully/)).toBeVisible();
+  expect(screen.getByText(/Retry scheduled/)).toBeVisible();
+});

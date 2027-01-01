@@ -385,39 +385,44 @@ async def list_sources(
 ) -> list[SourceRead]:
     result = await session.execute(select(Source).where(Source.user_id == current_user.id))
     sources = list(result.scalars().all())
-    counts = await _items_per_week(session, sources)
+    activity = await _source_activity(session, sources, current_user.id)
     rows = []
     for source in sources:
         row = SourceRead.model_validate(source)
-        row.items_per_week = counts.get(source.id, 0)
+        row.items_per_week, row.latest_article_at = activity.get(source.id, (0, None))
         rows.append(row)
     return rows
 
 
-async def _items_per_week(session: AsyncSession, sources: list[Source]) -> dict:
-    """Items per week for each of the user's sources, counted per feed (#108).
+async def _source_activity(session: AsyncSession, sources: list[Source], user_id) -> dict:
+    """Last arrival and seven-day count per visible feed (#108).
 
     A shared item is stored under one subscriber's source row, so counting by
     `source_id` showed 0 for every later subscriber of the same feed.
     """
     if not sources:
         return {}
-    from app.services.feed_identity import feed_key
+    from app.services.feed_identity import feed_key, visible_item_filter
+    from app.services.takedown import not_blocked_filter
 
     keys = {s.feed_url or s.url for s in sources}
     cutoff = datetime.now(UTC) - timedelta(days=7)
     result = await session.execute(
-        select(feed_key(), func.count(ContentItem.id))
+        select(
+            feed_key(),
+            func.count(ContentItem.id).filter(ContentItem.fetched_at >= cutoff),
+            func.max(ContentItem.fetched_at),
+        )
         .join(ContentItem, ContentItem.source_id == Source.id)
         .where(
             feed_key().in_(keys),
-            ContentItem.fetched_at >= cutoff,
-            ContentItem.owner_user_id.is_(None),
+            visible_item_filter(user_id),
+            not_blocked_filter(),
         )
         .group_by(feed_key())
     )
-    per_key = {row[0]: int(row[1]) for row in result.all()}
-    return {s.id: per_key.get(s.feed_url or s.url, 0) for s in sources}
+    per_key = {row[0]: (int(row[1]), row[2]) for row in result.all()}
+    return {s.id: per_key.get(s.feed_url or s.url, (0, None)) for s in sources}
 
 
 # Static path must be registered before /{source_id} to prevent shadowing

@@ -15,10 +15,20 @@ export function NewsletterAddressCard() {
   const [info, setInfo] = useState<{ address: string; inbound_configured: boolean; email_verified: boolean } | null>(null);
   const [copied, setCopied] = useState(false);
   const [test, setTest] = useState<"idle" | "sending" | "waiting" | "received" | "timeout" | "error">("idle");
+  const [lastArrival, setLastArrival] = useState("");
   const [detail, setDetail] = useState("");
 
   useEffect(() => {
-    api.newsletter.address().then(setInfo).catch(() => {});
+    let active = true;
+    api.newsletter.address().then(async data => {
+      if (!active) return;
+      setInfo(data);
+      if (data.email_verified && data.inbound_configured) {
+        const last = await api.newsletter.testStatus();
+        if (active && last?.received_at) setLastArrival(last.received_at);
+      }
+    }).catch(() => {});
+    return () => { active = false; };
   }, []);
 
   if (!info) return null;
@@ -45,6 +55,7 @@ export function NewsletterAddressCard() {
       await new Promise((r) => setTimeout(r, POLL_MS));
       const s = await api.newsletter.testStatus().catch(() => null);
       if (s?.status === "received" && s.sent_at && s.received_at) {
+        setLastArrival(s.received_at);
         setTest("received");
         setDetail(`Arrived in ${elapsedSeconds(s.sent_at, s.received_at)} s.`);
         return;
@@ -78,6 +89,7 @@ export function NewsletterAddressCard() {
           </li>
         </ul>
       </details>
+      {lastArrival && test === "idle" && <p className="mt-3">Last test received {new Date(lastArrival).toLocaleString()}</p>}
       {!info.email_verified && (
         <p className="mt-2 text-amber-700 dark:text-amber-300">Confirm your email before forwarding newsletters. Messages sent before confirmation are discarded.</p>
       )}
