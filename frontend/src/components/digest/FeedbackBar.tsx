@@ -1,4 +1,5 @@
 "use client";
+import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { ThumbsUp, ThumbsDown, Check } from "lucide-react";
 import { api } from "../../lib/api";
@@ -23,6 +24,7 @@ const REASONS = [
 
 export function FeedbackBar({ contentItemId, initialSaved, initialRating, digestId, topics, onFeedback }: FeedbackBarProps) {
   const [rated, setRated] = useState<number | null>(initialRating ?? null);
+  const [confirmedUseful, setConfirmedUseful] = useState(false);
   const [showReasons, setShowReasons] = useState(false);
   const [saved, setSaved] = useState(initialSaved ?? false);
   const changed = useRef(false);
@@ -65,6 +67,7 @@ export function FeedbackBar({ contentItemId, initialSaved, initialRating, digest
   const rate = async (rating: number) => {
     await api.feedback.interaction({ content_item_id: contentItemId, digest_id: digestId, explicit_rating: rating });
     setRated(rating);
+    setConfirmedUseful(rating === 1 && Boolean(digestId));
     setShowReasons(rating === -1);
     onFeedback?.();
   };
@@ -92,6 +95,7 @@ export function FeedbackBar({ contentItemId, initialSaved, initialRating, digest
         onClick={() => submit(() => rate(1))}
         title="Helpful"
         aria-label="Helpful"
+        aria-pressed={rated === 1}
         className={`flex h-11 w-11 items-center sm:h-9 sm:w-9 justify-center rounded-md border text-sm transition-colors ${
           rated === 1
             ? "state-positive"
@@ -104,6 +108,7 @@ export function FeedbackBar({ contentItemId, initialSaved, initialRating, digest
         onClick={() => submit(() => rate(-1))}
         title="Not helpful"
         aria-label="Not helpful"
+        aria-pressed={rated === -1}
         className={`flex h-11 w-11 items-center sm:h-9 sm:w-9 justify-center rounded-md border text-sm transition-colors ${
           rated === -1
             ? "state-negative"
@@ -159,6 +164,11 @@ export function FeedbackBar({ contentItemId, initialSaved, initialRating, digest
         </>
       )}
 
+      {confirmedUseful && (
+        <p role="status" className="basis-full py-2 text-sm">
+          Marked helpful. <Link className="underline" href="/preferences">Choose when to get your next edition</Link>
+        </p>
+      )}
       {showReasons && (
         <div className="flex flex-wrap items-center gap-1.5">
           <span className="text-xs text-stone-500 dark:text-stone-400">Why?</span>

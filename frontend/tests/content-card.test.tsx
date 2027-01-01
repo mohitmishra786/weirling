@@ -190,3 +190,14 @@ it("skips for time and undoes without recording negative feedback", async () => 
   expect(screen.getByRole("article")).toBeVisible();
   expect(api.feedback.interaction).not.toHaveBeenCalled();
 });
+
+it("offers delivery settings only after a useful rating succeeds", async () => {
+  render(<ContentCard digestId="edition" content={makeItem()} initialSaved={false} />);
+  api.feedback.interaction.mockRejectedValueOnce(new Error("offline"));
+  const helpful = screen.getByTitle("Helpful");
+  await userEvent.click(helpful);
+  expect(screen.queryByText(/Choose when/)).not.toBeInTheDocument();
+  await userEvent.click(helpful);
+  expect(helpful).toHaveAttribute("aria-pressed", "true");
+  expect(screen.getByText(/Choose when/)).toHaveAttribute("href", "/preferences");
+});
