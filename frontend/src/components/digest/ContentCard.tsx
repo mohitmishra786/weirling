@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import type { ContentItem } from "../../lib/types";
+import { SIGNAL_LABELS } from "../../lib/signals";
 import { topicFromWhy, whySegments } from "../../lib/why";
 import { FeedbackBar } from "./FeedbackBar";
 import { SummaryLabel } from "../SummaryLabel";
@@ -82,7 +83,8 @@ export function ContentCard({
   const whyTopics = typeof breakdown?.why_topics === "string" ? breakdown.why_topics : null;
   const segments = whySegments(breakdown, topicFromWhy(whyTopics));
   const explanation = typeof breakdown?.explanation === "string" ? breakdown.explanation : null;
-  const whySummary = explanation || whyTopics;
+  const lead = segments.find(({ key, noData }) => !noData && Object.hasOwn(SIGNAL_LABELS, key));
+  const whySummary = lead ? (explanation || whyTopics)?.trim() || SIGNAL_LABELS[lead.key] : null;
 
   const accent = section ? SECTION_ACCENTS[section] : "from-prism-600 to-prism-400";
 

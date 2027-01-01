@@ -35,6 +35,15 @@ describe("ContentCard", () => {
     expect(screen.getByRole("button", { name: /why this/i })).toBeInTheDocument();
   });
 
+  it("hides unsubstantiated reasons and uses the email label when evidence exists", () => {
+    const neutral = { ...breakdown, contributions: { suggestion: 0.8 } };
+    const { rerender } = render(<ContentCard content={makeItem()} signalBreakdown={neutral} />);
+    expect(screen.queryByText(breakdown.explanation)).not.toBeInTheDocument();
+    const evidence = { contributions: { source_trust: 0.4, semantic: 0.1 } };
+    rerender(<ContentCard content={makeItem()} signalBreakdown={evidence} />);
+    expect(screen.getByText("from a highly trusted source")).toBeInTheDocument();
+  });
+
   it("opens a why panel whose shares come from the stored contributions (#185)", async () => {
     render(<ContentCard content={makeItem()} signalBreakdown={breakdown} />);
     const toggle = screen.getByRole("button", { name: /why this/i });

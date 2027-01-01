@@ -32,7 +32,7 @@ describe("Why didn't I see this? (#267)", () => {
     expect(screen.getByText(/Score 0.40 · Close to your interest in compilers/)).toBeInTheDocument();
     expect(screen.getByText("60%")).toBeInTheDocument();
     expect(screen.getByText("40%")).toBeInTheDocument();
-    expect(screen.queryByText("expands your reading")).not.toBeInTheDocument(); // zero contribution hidden
+    expect(screen.queryByText("expands your usual reading")).not.toBeInTheDocument(); // zero contribution hidden
     expect(screen.getByText("Read and rate articles from this source")).toBeInTheDocument();
     expect(api.search.why).toHaveBeenCalledWith("c1");
   });
