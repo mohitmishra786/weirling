@@ -5,6 +5,12 @@ from reader_study import FIELDS, summarize
 
 
 class TestStudy(unittest.TestCase):
+    def test_empty_sheet_still_reports_totals(self):
+        counts = summarize([], date(2027, 1, 1))
+        self.assertEqual(list(counts), ["total"])
+        self.assertEqual(counts["total"]["invited"], 0)
+        self.assertIsNone(counts["total"]["median_seconds_among_successes"])
+
     def test_new_invites_and_pending_windows(self):
         invited = dict.fromkeys(FIELDS, "")
         invited.update(code="a", channel="pack-1", invited="2026-01-01")
