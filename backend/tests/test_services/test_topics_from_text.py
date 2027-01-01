@@ -7,6 +7,7 @@ from types import SimpleNamespace
 import pytest
 
 from app.services.cold_start.taxonomy import (
+    _trim,
     interest_topics,
     suggested_topics,
     topics_from_text,
@@ -98,3 +99,18 @@ def test_learning_is_part_of_a_topic_but_not_one_alone():
 
 def test_a_title_may_end_in_a_full_stop():
     assert topics_in_title("Rust.") == ["Rust"]
+
+
+@pytest.mark.parametrize(
+    ("phrase", "expected"),
+    [
+        ("  I’m   especially interested in Rust  AS  WELL  ", "Rust"),
+        ("We are very actively following binary analysis a lot too", "binary analysis"),
+        ("learning about machine learning", "machine learning"),
+        ("Closely related topics", "Closely related topics"),
+        ("also " * 2000 + "Go" + " mostly" * 2000, "Go"),
+        ("data" + " " * 20000 + "structures", "data structures"),
+    ],
+)
+def test_trim_only_complete_topic_boundaries(phrase, expected):
+    assert _trim(phrase) == expected

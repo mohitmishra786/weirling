@@ -232,11 +232,9 @@ every production frontend package.
 | jiti | ? | MIT |
 | lightningcss | ? | MPL-2.0 |
 | lightningcss-linux-x64-gnu | ? | MPL-2.0 |
-| lru-cache | ? | BlueOak-1.0.0 |
 | lucide-react | ? | ISC |
 | magic-string | ? | MIT |
 | minimatch | ? | BlueOak-1.0.0 |
-| minipass | ? | BlueOak-1.0.0 |
 | nanoid | ? | MIT |
 | next | ? | MIT |
 | oxc-parser | ? | MIT |

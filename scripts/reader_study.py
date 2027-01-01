@@ -17,7 +17,7 @@ FIELDS = (
 
 def summarize(rows, as_of):
     seen = set()
-    groups = defaultdict(list)
+    groups = defaultdict(list, total=[])
     for source in rows:
         row = {k: v.strip() for k, v in source.items()}
         for key in ("code", "channel"):
@@ -67,7 +67,6 @@ def summarize(rows, as_of):
         groups["channel/" + row["channel"]].append(row)
         if start:
             groups["cadence/" + (row["cadence"] or "unknown")].append(row)
-    groups["total"]
     return {name: metrics(group) for name, group in groups.items()}
 
 

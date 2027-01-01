@@ -14,9 +14,11 @@ import pytest
 
 from app.services.creator.resolver import (
     PLATFORM_CAPABILITIES,
+    _apple_podcast_id,
     _autodiscover_feed_url,
     _detect_platform,
     get_platform_tier,
+    podcast_show_name,
 )
 
 
@@ -248,3 +250,35 @@ async def test_podcast_lookup_empty_name_returns_none():
     from app.services.creator.resolver import _lookup_podcast_feed
 
     assert await _lookup_podcast_feed("") is None
+
+
+@pytest.mark.parametrize(
+    ("title", "name"),
+    [
+        ("Music &amp; Art | Podcast on Spotify", "Music & Art"),
+        ("News Podcast Series on Apple Podcasts", "News"),
+        ("Design \u2014 Apple Podcast", "Design"),
+        ("The Podcast", "The Podcast"),
+        ("Every  Day" + " | Spotify" * 2000, "Every  Day"),
+        ("Science" + " " * 20000 + "• podcast", "Science"),
+    ],
+)
+def test_podcast_title_boundaries(title, name):
+    assert podcast_show_name(title) == name
+
+
+@pytest.mark.parametrize(
+    ("url", "expected"),
+    [
+        ("https://podcasts.apple.com/us/podcast/name/id123?i=456", "123"),
+        ("https://PODCASTS.APPLE.COM/id234/", "234"),
+        ("https://podcasts.apple.com/us/podcast/id123suffix", None),
+        ("https://podcasts.apple.com/us/podcast/name?next=/id123", None),
+        ("https://example.org/podcasts.apple.com/us/podcast/name/id123", None),
+        ("https://podcasts.apple.com.example.org/name/id123", None),
+        ("https://podcasts.apple.com/" + "segment/" * 2000, None),
+        ("https://[bad", None),
+    ],
+)
+def test_apple_show_id_uses_host_and_path(url, expected):
+    assert _apple_podcast_id(url) == expected

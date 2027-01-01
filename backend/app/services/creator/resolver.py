@@ -144,19 +144,52 @@ def _extract_title(html: str) -> str:
     return match.group(1).strip() if match else "Unknown Creator"
 
 
-_PODCAST_TITLE_TAIL = re.compile(
-    r"\s*(?:[|•·-]|\u2013|\u2014)\s*(?:podcast on spotify|spotify|apple podcasts?|podcast)\s*$|"
-    r"\s+(?:podcast series|on apple podcasts)\s*$",
-    re.I,
-)
+_SHOW_SUFFIXES = ("podcast series", "on apple podcasts")
+_PLATFORM_SUFFIXES = ("podcast on spotify", "spotify", "apple podcasts", "apple podcast", "podcast")
 
 
 def podcast_show_name(page_title: str) -> str:
     """The show's name from its page title ("Oxide and Friends | Podcast on Spotify")."""
     name = html_lib.unescape(page_title).replace("\u200e", "").strip()
-    while (shorter := _PODCAST_TITLE_TAIL.sub("", name)) != name:
-        name = shorter
-    return name
+    # Work backwards over each suffix and its separator once. Keep the original
+    # spelling and internal spacing even when platforms have stacked labels.
+    end = len(name)
+    while end:
+        for label in _SHOW_SUFFIXES + _PLATFORM_SUFFIXES:
+            pos = end - len(label)
+            if pos < 1 or name[pos:end].lower() != label:
+                continue
+            if label in _SHOW_SUFFIXES:
+                if not name[pos - 1].isspace():
+                    continue
+            else:
+                while pos and name[pos - 1].isspace():
+                    pos -= 1
+                if not pos or name[pos - 1] not in "|•·-\u2013\u2014":
+                    continue
+                pos -= 1
+            while pos and name[pos - 1].isspace():
+                pos -= 1
+            end = pos
+            break
+        else:
+            break
+    return name[:end]
+
+
+def _apple_podcast_id(page_url: str) -> str | None:
+    """Read an exact show identifier only from the Apple Podcasts path."""
+    try:
+        parsed = urlparse(page_url)
+        host = _strip_www(parsed.hostname or "")
+    except ValueError:
+        return None
+    if parsed.scheme not in ("http", "https") or host != "podcasts.apple.com":
+        return None
+    for part in parsed.path.split("/"):
+        if part.startswith("id") and part[2:].isascii() and part[2:].isdigit():
+            return part[2:]
+    return None
 
 
 def _same_show(wanted: str, found: str) -> bool:
@@ -174,9 +207,9 @@ async def _lookup_podcast_feed(show_name: str, page_url: str = "") -> str | None
     looked up by name, and only a result with that name is used: the first
     hit for a common name is often a different show.
     """
-    apple_id = re.search(r"podcasts\.apple\.com/.*?/id(\d+)", page_url)
+    apple_id = _apple_podcast_id(page_url)
     if apple_id:
-        endpoint, params = "lookup", {"id": apple_id.group(1), "entity": "podcast"}
+        endpoint, params = "lookup", {"id": apple_id, "entity": "podcast"}
     elif show_name:
         endpoint, params = "search", {"term": show_name, "entity": "podcast", "limit": "5"}
     else:

@@ -252,3 +252,28 @@ async def test_short_retry_after_is_honoured():
     client = _client(lambda request: next(replies), sleep=fake_sleep)
     assert await client.complete(model="m", messages=[{"role": "user", "content": "hi"}]) == "ok"
     assert 3.0 in slept
+
+
+@pytest.mark.asyncio
+async def test_quota_log_omits_configurable_endpoint(caplog):
+    client = _client(
+        lambda _: httpx.Response(429, text="insufficient_quota"),
+        base_url="https://provider.example/private-endpoint",
+    )
+    assert await client.complete(model="m", messages=[]) is None
+    assert client.cooling_down
+    assert "no credit left" in caplog.text
+    assert "private-endpoint" not in caplog.text
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("status", [401, 404])
+async def test_provider_diagnostics_are_redacted_and_single_line(caplog, status):
+    client = _client(lambda _: httpx.Response(status, text="request failed\r\ninfo test-key"))
+    for _ in range(2):  # Exercise the stored reason when the circuit is open too.
+        assert await client.complete(model="m", messages=[]) is None
+    logs = [r.getMessage() for r in caplog.records if r.name == "app.services.llm.client"]
+    assert len(logs) == 2
+    for message in logs:
+        assert "test-key" not in message and "***" in message
+        assert "\r" not in message and "\n" not in message
