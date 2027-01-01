@@ -149,6 +149,8 @@ export const ForceGraph = forwardRef<ForceGraphHandle, {
     let width = 0;
     let h = height;
     const applyFit = (sim: Sim) => {
+      // A hidden panel has no viewport until ResizeObserver reports its size.
+      if (width <= 0 || h <= 0) return;
       const f = fit(sim, width, h);
       Object.assign(view.current, f, { fitK: f.k || 1 });
     };
@@ -166,6 +168,7 @@ export const ForceGraph = forwardRef<ForceGraphHandle, {
     };
 
     draw.current = () => {
+      if (width <= 0 || h <= 0) return;
       const sim = simRef.current;
       if (!sim) return;
       const { k, x, y } = view.current;
