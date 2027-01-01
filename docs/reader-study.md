@@ -43,11 +43,11 @@ Suggested invitation
   lists before anyone reads them. Ask which to keep and which essential pick
   was lost. Use unique matched days to avoid counting rereads as successes.
 - Ask daily how many of the first five available stories were wanted, with
-  actual list length as the denominator. Ask for an overall 1–5 and any
+  actual list length as the denominator. Ask for an overall 1 to 5 and any
   important omission. Record a positive explicit rating on an actual pick
   within 24 hours as first utility. Track skips and unanswered surveys separately.
   Weekly readers also need outcomes for their next two scheduled editions.
-- At exit ask which list to keep, a final 1–5, and prices that feel too cheap,
+- At exit ask which list to keep, a final 1 to 5, and prices that feel too cheap,
   good value, expensive and too expensive. Ask whether they would buy.
   Only count a settled transaction as paid. Respect withdrawal and delete the
   contact key and raw notes at the agreed date.
@@ -66,7 +66,7 @@ Use lowercase codes, channel slugs, ISO dates and the last fully observed day
 for the cutoff. Enter started on registration. Leave unanswered fields blank.
 Use yes/no for observed, would_buy and paid. Cadence is app, daily or weekly.
 Record elapsed seconds to confirmed first value, first return and useful return
-during days 8–14 as day numbers, final rating and timed/newest/tie preference.
+during days 8 to 14 as day numbers, final rating and timed/newest/tie preference.
 Enter total essential misses, reviewed editions, active minutes, useful picks
 and scheduled versus successful test deliveries as paired counts. Reconcile
 with timestamps before publishing at a window boundary. Suppress small groups
@@ -74,7 +74,7 @@ in public results. Compare channels on useful week-two returns per mature
 starter, alongside invited and started counts. Do not infer significance.
 
 Review against 16 useful first editions with median success under 300 seconds,
-10 week-two returns, 14 ratings of 4–5, 12 timed preferences and 5 willing to
+10 week-two returns, 14 ratings of 4 to 5, 12 timed preferences and 5 willing to
 buy, each out of 20 invited. Report 99% test delivery against actual scheduled
 volume. Pause on private content leakage, invented recommendations or repeated
 essential misses. Publish the denominator, nonresponses, costs, real payments,

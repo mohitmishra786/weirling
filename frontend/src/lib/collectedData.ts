@@ -87,6 +87,7 @@ export const COLLECTED: CollectedTable[] = [
       { field: "delivered_at", what: "When it was emailed, if it was.", why: "Not emailing the same digest twice." },
       { field: "delivery_method", what: "In the app or by email.", why: "Delivery bookkeeping." },
       { field: "section_counts", what: "How many items each section had.", why: "Showing the digest layout." },
+      { field: "coverage", what: "Time budget, story and source error counts, and up to three identifiers for longer reads.", why: "Explain omissions and let you reopen stories that did not fit." },
       { field: "opened", what: "Whether you opened it.", why: "Learning your digest length and send time; pausing nudges." },
       { field: "total_items", what: "How many items it had.", why: "Skipping near-empty emails." },
       { field: "created_at", what: "When the record was created.", why: "Database bookkeeping." },
