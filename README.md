@@ -4,6 +4,8 @@
 
 # Weirling
 
+[Try a timed sample](https://weirling.com/sample) · [Compare readers](https://weirling.com/vs) · [Import Feedly](https://weirling.com/guides/feedly) · [Bring newsletters](https://weirling.com/guides/newsletters)
+
 *Stop skimming 50 feeds: one daily digest, ranked by what you actually finish reading.*
 
 Self-hostable reader for RSS, newsletters and creators. Learns from scroll depth and reading time, and says why each item ranked.
@@ -48,7 +50,7 @@ Self-hostable reader for RSS, newsletters and creators. Learns from scroll depth
 | **Weirling** | Ranking learned from how you read (scroll depth, time, ratings), explained per item | yes (MIT) |
 | Feedly | AI priorities you train with topics, keywords and examples (Pro+) | no |
 | Inoreader | Rules and filters; AI summaries and tags, no ranking by reading | no |
-| NewsBlur | A classifier you train on keywords, authors and tags | yes |
+| NewsBlur | Classifier training plus engagement and reading frequency in Daily Briefing | yes |
 | Readwise Reader | A read-later queue; not ranked | no |
 
 Prices, AI features and sources: [docs/COMPETITORS.md](docs/COMPETITORS.md).

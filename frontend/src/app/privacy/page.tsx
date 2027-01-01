@@ -3,6 +3,7 @@ import { COLLECTED } from "../../lib/collectedData";
 import { BROWSER_STORAGE } from "../../lib/cookies";
 
 export const metadata = {
+  alternates: { canonical: "/privacy" },
   title: "What we collect and why",
   description: "Every field Weirling records about your reading, why, and for how long.",
 };

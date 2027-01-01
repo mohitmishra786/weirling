@@ -2,6 +2,7 @@ import Link from "next/link";
 import { SUBPROCESSORS } from "../../lib/subprocessors";
 
 export const metadata = {
+  alternates: { canonical: "/subprocessors" },
   title: "Subprocessors & Third-Party Services",
   description: "Third-party services, data received, and processing locations for Weirling.",
 };

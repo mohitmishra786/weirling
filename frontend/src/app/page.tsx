@@ -25,7 +25,7 @@ export default function RootPage() {
         <Logo />
         <nav className="flex flex-wrap items-center gap-5 text-sm">
           <a href="/how-it-works">How it works</a>
-          <a href="/vs/feedly">Compare</a>
+          <a href="/vs">Compare</a>
           <a href={SELF_HOST_URL}>Self-host</a>
           <a href="/login">Sign in</a>
         </nav>
@@ -200,7 +200,7 @@ function LandingSections() {
           <nav aria-label="Footer" className="flex flex-wrap gap-x-3 gap-y-1">
             {[
               ["/how-it-works", "How it works"],
-              ["/vs/feedly", "Compare"],
+              ["/vs", "Compare"],
               ["/privacy", "Privacy"],
               ["/terms", "Terms"],
               ["https://github.com/mohitmishra786/weirling", "GitHub"],

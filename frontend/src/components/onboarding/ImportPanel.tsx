@@ -105,7 +105,7 @@ export function ImportPanel({ onImported }: { onImported?: (feeds: number, saved
       <details className="mt-2 text-xs text-stone-500 dark:text-stone-400">
         <summary>How to export</summary>
         <ul className="mt-1 list-disc space-y-1 pl-5">
-          <li>Feedly: Settings → Organize Sources → Export OPML.</li>
+          <li>Feedly on the web · <a className="underline" target="_blank" rel="noopener noreferrer" href="https://feedly.com/i/opml">Export OPML</a>.</li>
           <li>Inoreader: Preferences → Import/Export → Export as OPML.</li>
           <li>Pocket: the ril_export.html file from your Pocket data export.</li>
           <li>Instapaper, Raindrop, Readwise: their CSV export, or any CSV with url,title,tags columns.</li>

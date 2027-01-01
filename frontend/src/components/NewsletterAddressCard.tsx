@@ -69,8 +69,8 @@ export function NewsletterAddressCard() {
         <summary>Forward automatically from Gmail or Outlook</summary>
         <ul className="mt-1 list-disc space-y-1 pl-5">
           <li>
-            Gmail: Settings → Forwarding and POP/IMAP → Add a forwarding address, then create a
-            filter (e.g. from:substack.com) with &ldquo;Forward it to&rdquo; this address.
+            Gmail: Settings → Forwarding and POP/IMAP → Add a forwarding address, then confirm the destination. Create a
+            filter for just one newsletter sender with &ldquo;Forward it to&rdquo; this address.
           </li>
           <li>
             Outlook: Settings → Mail → Rules → Add new rule, condition &ldquo;From&rdquo; the
@@ -85,7 +85,7 @@ export function NewsletterAddressCard() {
         <div className="mt-3 flex items-center gap-2">
           <button
             type="button"
-            disabled={test === "sending" || test === "waiting"}
+            disabled={!info.email_verified || test === "sending" || test === "waiting"}
             onClick={sendTest}
             className="rounded border border-stone-300 px-3 py-1 disabled:opacity-50 dark:border-white/20"
           >

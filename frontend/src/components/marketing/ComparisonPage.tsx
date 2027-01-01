@@ -36,6 +36,14 @@ export function ComparisonPage({ data }: { data: ComparisonData }) {
         </h1>
         <p className="mt-4 text-lg text-stone-600 dark:text-stone-300">{data.intro}</p>
 
+        <p className="mt-4 flex flex-wrap gap-3">
+          <a className="underline" href="/sample">Try a timed edition</a>
+          <a className="underline" href="/vs">Compare all readers</a>
+          <a className="underline" href={data.competitor === "Readless" ? "/guides/newsletters" : "/guides/feedly"}>
+            {data.competitor === "Readless" ? "Bring a newsletter" : "Import an OPML file"}
+          </a>
+        </p>
+
         <div className="mt-8 overflow-x-auto">
           <table className="w-full border-collapse text-sm">
             <thead>
@@ -66,12 +74,12 @@ export function ComparisonPage({ data }: { data: ComparisonData }) {
           ))}
         </ul>
 
-        <p className="mt-6 text-sm text-stone-500 dark:text-stone-400">{data.fairnote}</p>
+        <p className="mt-6 text-sm text-stone-600 dark:text-stone-400">{data.fairnote}</p>
 
-        <p className="mt-6 text-sm text-stone-500 dark:text-stone-400" data-testid="checked">
+        <p className="mt-6 text-sm text-stone-600 dark:text-stone-400" data-testid="checked">
           Prices and features last checked {data.checked}. Sources:
         </p>
-        <ul className="mt-1 list-disc pl-6 text-sm text-stone-500 dark:text-stone-400">
+        <ul className="mt-1 list-disc pl-6 text-sm text-stone-600 dark:text-stone-400">
           {data.sources.map((src) => (
             <li key={src.url}>
               <a href={src.url} rel="noopener noreferrer" className="underline">
