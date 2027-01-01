@@ -119,7 +119,7 @@ every production frontend package.
 | prometheus_client | 0.26.0 | Apache-2.0 AND BSD-2-Clause |
 | prompt_toolkit | 3.0.53 | BSD License |
 | psycopg2-binary | 2.9.13 | LGPL with exceptions |
-| pycparser | 3.12 | BSD-3-Clause |
+| pycparser | 3.13 | BSD-3-Clause |
 | pydantic | 2.14.4 | MIT |
 | pydantic-settings | 2.16.3 | MIT |
 | pydantic_core | 2.50.5 | MIT |
