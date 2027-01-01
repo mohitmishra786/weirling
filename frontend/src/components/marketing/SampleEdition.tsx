@@ -81,7 +81,7 @@ export function SampleEdition() {
   }
 
   return (
-    <section aria-label="Interactive sample edition" className="mx-auto max-w-5xl rounded-xl bg-[#fcfaf5] p-4 text-[#22251e] sm:p-8 [color-scheme:light]">
+    <section aria-label="Interactive sample edition" className="mx-auto max-w-5xl rounded-xl bg-[#fcfaf5] p-4 text-[#22251e] sm:p-8 [color-scheme:light] [&_h2]:text-[#22251e] [&_h3]:text-[#22251e]">
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#99988b] pb-3">
         <span className="font-mono text-xs uppercase tracking-widest text-[#91401e]">Fictional sample</span>
         <div role="group" aria-label="Sample views">

@@ -23,16 +23,16 @@ export default function RootPage() {
     <div className="bg-cover bg-center" style={{ backgroundImage: "linear-gradient(115deg,#050505 20%,rgba(0,0,0,.62)),url(/landing/hero-1.webp)" }}>
       <header className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-4 px-5 py-5">
         <Logo />
-        <nav className="flex flex-wrap items-center gap-5 text-sm">
+        <nav className="flex flex-wrap items-center gap-x-3 gap-y-2 text-sm sm:gap-5">
           <a href="/how-it-works">How it works</a>
           <a href="/vs">Compare</a>
-          <a href={SELF_HOST_URL}>Self-host</a>
+          <a className="hidden sm:inline" href={SELF_HOST_URL}>Self-host</a>
           <a href="/login">Sign in</a>
         </nav>
       </header>
       <div className="mx-auto max-w-5xl px-5 pb-10 pt-6 sm:py-14">
         <h1 className="font-playfair text-5xl italic tracking-tight sm:text-7xl">Your feeds, in ten minutes.</h1>
-        <p className="my-5 max-w-2xl text-lg text-stone-200">Pick a reading budget. Weirling groups repeat coverage and ranks stories from your feeds by what you finish. See why each made the cut and find the rest in your feed.</p>
+        <p className="my-5 max-w-2xl text-lg text-stone-200">Choose how long to read. Weirling groups repeat coverage, explains each pick and keeps the rest in your feed.</p>
         <div className="flex flex-wrap items-center gap-5">
           <a href="#sample" className="rounded-full bg-[#b45309] px-5 py-3 font-medium">Try a sample edition</a>
           <a href={access.href} className="underline">{access.label}</a>
