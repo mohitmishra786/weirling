@@ -111,10 +111,9 @@ function FirstDigestBanner({ onDismiss }: { onDismiss: () => void }) {
         </button>
       </div>
       <p className="text-sm leading-relaxed text-prism-900/80 dark:text-stone-300">
-        Items below are <strong>ranked by personal relevance</strong>, not chronological.
-        The ranking learns from what you read fully, what you skip, and what you rate,
-        so it gets noticeably sharper over the next few weeks. Tap{" "}
-        <em>“Why this?”</em> on any item to see why it ranked where it did.
+        Start with one story. Open <em>“Why this?”</em> to see what shaped its rank,
+        or rate it to guide future editions. You can{" "}
+        <Link className="underline" href="/preferences">change reading time and email delivery</Link> anytime.
       </p>
     </div>
   );
@@ -170,12 +169,13 @@ export function DigestView({ digest, userCreatedAt }: DigestViewProps) {
   }, [digest.id, shown]);
   const coverage = digest.coverage;
   useEffect(() => {
+    if (digest.items.length) performance.mark?.("weirling-edition-ready");
     const target = window.location.hash.slice(1);
     if (!target.startsWith("story-")) return;
     const card = document.getElementById(target);
     card?.focus({preventScroll: true});
     card?.scrollIntoView?.({block: "center"});
-  }, [digest.id]);
+  }, [digest.id, digest.items.length]);
 
   const estimatedMinutes = digest.items.reduce((sum, { content, signal_breakdown }) => {
     const estimate = signal_breakdown?.edition_minutes;
@@ -245,8 +245,12 @@ export function DigestView({ digest, userCreatedAt }: DigestViewProps) {
 
           {digest.items.length === 0 && (
             <p role="status">
-              No articles fit this edition. <Link className="underline" href="/feed">Browse your feed</Link>
-              {" "}or <Link className="underline" href="/preferences">adjust your reading time</Link>.
+              {coverage?.over_budget ? (
+                <>Some stories exceeded your time budget. <Link className="underline" href="/preferences">Adjust your reading time</Link></>
+              ) : (
+                <>No stories were selected. <Link className="underline" href="/sources">Check your sources</Link></>
+              )}
+              {" "}or <Link className="underline" href="/feed">browse your feed</Link>.
             </p>
           )}
 

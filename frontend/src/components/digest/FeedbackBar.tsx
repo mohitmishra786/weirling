@@ -79,8 +79,10 @@ export function FeedbackBar({ contentItemId, initialSaved, initialRating, digest
   };
 
   const save = async () => {
+    const start = performance.now();
     await api.feedback.interaction({ content_item_id: contentItemId, saved: true });
     setSaved(true);
+    performance.measure?.("weirling-save-confirmed", { start });
   };
 
   return (
