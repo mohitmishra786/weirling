@@ -196,10 +196,35 @@ export default function ReaderPage() {
     );
   }
 
+  const navigation = backLink && (
+    <nav aria-label="Digest" className="mt-8 grid grid-cols-2 gap-3">
+      {previousId ? (
+        <Link href={readLink(previousId)} className="btn-secondary min-h-12">
+          ← Previous
+        </Link>
+      ) : (
+        <span />
+      )}
+      {nextId ? (
+        <Link href={readLink(nextId)} className="btn-primary min-h-12">
+          Next{typeof nextMinutes === "number" && ` · ${nextMinutes} min`} →
+        </Link>
+      ) : (
+        <Link href={backLink} className="btn-secondary min-h-12">
+          Back to digest
+        </Link>
+      )}
+    </nav>
+  );
+
   // No body to show: either none was extracted, or this instance's display
   // policy withholds page-extracted text (#177). Offer the summary + original.
   if (!item.full_text) {
-    return <NoTextFallback item={item} />;
+    return <>
+      {backLink && <Link href={backLink} className="inline-flex min-h-11 items-center underline">← Back to edition</Link>}
+      <NoTextFallback item={item} digestId={edition?.id} />
+      {navigation}
+    </>;
   }
 
   const minutesLeft = item.reading_time_minutes
@@ -295,6 +320,7 @@ export default function ReaderPage() {
         <div ref={sentinelRef} aria-hidden style={{ height: 1 }} />
         {snapshot.reachedEnd && !toastClosed && (
           <GotItToast
+            digestId={edition?.id}
             contentItemId={item.id}
             topic={adjustableTopics(item)?.[0]}
             activeTimeMs={snapshot.activeTimeMs}
@@ -333,26 +359,7 @@ export default function ReaderPage() {
               </p>
             )}
           </div>
-          {backLink && (
-            <nav aria-label="Digest" className="mt-8 grid grid-cols-2 gap-3">
-              {previousId ? (
-                <Link href={readLink(previousId)} className="btn-secondary min-h-12">
-                  ← Previous
-                </Link>
-              ) : (
-                <span />
-              )}
-              {nextId ? (
-                <Link href={readLink(nextId)} className="btn-primary min-h-12">
-                  Next{typeof nextMinutes === "number" && ` · ${nextMinutes} min`} →
-                </Link>
-              ) : (
-                <Link href={backLink} className="btn-secondary min-h-12">
-                  Back to digest
-                </Link>
-              )}
-            </nav>
-          )}
+          {navigation}
         </footer>
       </article>
 

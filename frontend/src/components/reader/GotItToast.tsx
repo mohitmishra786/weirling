@@ -13,12 +13,14 @@ export function finishedPhrase(activeTimeMs: number): string {
 // hides it for the rest of the visit. Without a named topic the answer rates
 // the article instead.
 export function GotItToast({
+  digestId,
   contentItemId,
   topic,
   activeTimeMs,
   onRated,
   onClose,
 }: {
+  digestId?: string;
   contentItemId: string;
   topic?: string;
   /** Called once an article rating is saved. */
@@ -35,7 +37,7 @@ export function GotItToast({
     setFailed(false);
     try {
       if (topic) await api.feedback.adjustInterests(topic, action);
-      else await api.feedback.interaction({ content_item_id: contentItemId, explicit_rating: rating });
+      else await api.feedback.interaction({ content_item_id: contentItemId, ...(digestId && { digest_id: digestId }), explicit_rating: rating });
     } catch {
       setFailed(true);
       return;

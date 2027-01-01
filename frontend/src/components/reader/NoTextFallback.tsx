@@ -27,9 +27,11 @@ export function hostnameOf(url: string): string {
 // paywalled, or the hosted display policy withholds it (#157, #177). Keeps the
 // reader here with the summary and rating controls, records the outbound
 // click, and asks how far they got when they come back.
-export function NoTextFallback({ item }: { item: ContentItemFull }) {
+export function NoTextFallback({ item, digestId }: { item: ContentItemFull; digestId?: string }) {
   const host = hostnameOf(item.url);
   const leftAt = useRef<number | null>(null);
+  const [posting, setPosting] = useState(false);
+  const [failed, setFailed] = useState(false);
   const [asking, setAsking] = useState(false);
   const [answered, setAnswered] = useState<string | null>(null);
 
@@ -51,16 +53,22 @@ export function NoTextFallback({ item }: { item: ContentItemFull }) {
       .catch(() => {});
   };
 
-  const answer = (a: (typeof ANSWERS)[number]) => {
-    setAsking(false);
-    setAnswered(a.label);
-    api.feedback
-      .interaction({
+  const answer = async (a: (typeof ANSWERS)[number]) => {
+    setPosting(true);
+    setFailed(false);
+    try {
+      await api.feedback.interaction({
         content_item_id: item.id,
         read_completion_pct: a.completion,
         reached_end: a.reachedEnd,
-      })
-      .catch(() => {});
+      });
+      setAsking(false);
+      setAnswered(a.label);
+    } catch {
+      setFailed(true);
+    } finally {
+      setPosting(false);
+    }
   };
 
   return (
@@ -91,10 +99,12 @@ export function NoTextFallback({ item }: { item: ContentItemFull }) {
 
       {asking && (
         <div role="dialog" aria-label="Did you finish it?" className="mt-6 rounded-lg border border-stone-200 p-4 dark:border-white/10">
+          {failed && <p role="alert">Could not save your answer. Choose it again to retry.</p>}
           <p className="text-sm font-medium">Welcome back. Did you finish it?</p>
           <div className="mt-3 flex flex-wrap gap-2">
             {ANSWERS.map((a) => (
               <button
+                disabled={posting}
                 key={a.label}
                 type="button"
                 onClick={() => answer(a)}
@@ -112,7 +122,7 @@ export function NoTextFallback({ item }: { item: ContentItemFull }) {
         <p className="mb-2 text-sm text-stone-500 dark:text-stone-400">
           {item.paywalled ? "Rate the premise:" : "Rate it:"}
         </p>
-        <FeedbackBar contentItemId={item.id} topics={adjustableTopics(item)} />
+        <FeedbackBar digestId={digestId} contentItemId={item.id} topics={adjustableTopics(item)} />
       </div>
     </div>
   );
