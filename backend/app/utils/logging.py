@@ -87,6 +87,9 @@ def setup_logging(level: str | None = None, fmt: str | None = None) -> None:
         )
     root.addHandler(handler)
     root.setLevel(getattr(logging, (level or "INFO").upper(), logging.INFO))
+    # HTTPX logs full request URLs at INFO, including provider paths and
+    # private feed tokens. Keep transport warnings in both API and workers.
+    logging.getLogger("httpx").setLevel(max(logging.WARNING, root.level))
 
 
 def get_logger(name: str) -> logging.Logger:

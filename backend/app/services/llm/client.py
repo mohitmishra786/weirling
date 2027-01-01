@@ -163,7 +163,7 @@ class LLMClient:
     def _redact(self, text: str) -> str:
         """Providers sometimes echo the key in errors; never log it (#255)."""
         key = self.api_key
-        return text.replace(key, "***") if key else text
+        return sanitize_log(text.replace(key, "***") if key else text)
 
     @property
     def circuit_open(self) -> bool:
@@ -180,7 +180,7 @@ class LLMClient:
     def _trip(self, model: str, body: str) -> None:
         self._circuit_open = True
         self._circuit_reason = (
-            f"LLM model {model!r} was rejected by {self.base_url}. "
+            f"LLM model {model!r} was rejected by the provider. "
             "Update LLM_MODEL_PRIMARY and LLM_MODEL_FAST to a model the provider "
             "still serves (Groq defaults: openai/gpt-oss-120b and openai/gpt-oss-20b). "
             f"Provider said: {self._redact(body)[:300]}"
@@ -262,7 +262,9 @@ class LLMClient:
             try:
                 resp = await self._post(payload)
             except (httpx.TimeoutException, httpx.TransportError) as e:
-                logger.warning("LLM transport error (attempt %s): %s", attempt + 1, e)
+                logger.warning(
+                    "LLM transport error (attempt %s): %s", attempt + 1, type(e).__name__
+                )
                 if attempt + 1 == _MAX_ATTEMPTS:
                     await _record(False, "provider unreachable")
                     return None
@@ -274,7 +276,7 @@ class LLMClient:
                     data = resp.json()
                     text = str(data["choices"][0]["message"].get("content") or "")
                 except (KeyError, IndexError, TypeError, ValueError) as e:
-                    logger.warning("LLM response was not a chat completion: %s", e)
+                    logger.warning("LLM response was not a chat completion: %s", type(e).__name__)
                     return None
                 usage = data.get("usage") if isinstance(data, dict) else None
                 tokens = int((usage or {}).get("total_tokens") or 0)
@@ -292,7 +294,7 @@ class LLMClient:
                 await _record(False, f"model {model} not available")
                 return None
             if resp.status_code == 429 and "insufficient_quota" in body:
-                logger.warning("LLM account at %s has no credit left", self.base_url)
+                logger.warning("LLM account has no credit left")
                 self._cooldown_until = self._clock() + _NO_CREDIT_PAUSE
                 await _record(False, "no credit left")
                 return None
