@@ -57,9 +57,16 @@ describe("DigestView", () => {
     expect(screen.getByText(/About 4 min to read/)).toBeInTheDocument();
   });
 
-  it("offers a way out when nothing fits", () => {
-    render(<DigestView digest={{ ...digest({}), total_items: 0, items: [] }} />);
-    expect(screen.getByRole("link", { name: "Browse your feed" })).toHaveAttribute("href", "/feed");
+  it("sends empty editions to sources and over-budget editions to reading time", () => {
+    const empty = { ...digest({}), total_items: 0, items: [] };
+    const { rerender } = render(<DigestView digest={empty} />);
+    expect(screen.getByRole("link", { name: /browse your feed/i })).toHaveAttribute("href", "/feed");
+    expect(screen.getByRole("link", { name: "Check your sources" })).toHaveAttribute("href", "/sources");
+    expect(screen.queryByText(/exceeded your time budget/)).not.toBeInTheDocument();
+    const coverage = { considered: 1, grouped: 0, selected: 0, other: 0,
+      budget: 5, over_budget: 1, failed: 0, outside: [] };
+    rerender(<DigestView digest={{ ...empty, coverage }} />);
+    expect(screen.getByRole("link", { name: "Adjust your reading time" })).toHaveAttribute("href", "/preferences");
   });
 
   it("shows the item count and no banner on a normal day", () => {
