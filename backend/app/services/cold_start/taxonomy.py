@@ -94,15 +94,25 @@ _PHRASE_SPLIT = re.compile(
 )
 _SENTENCE_SPLIT = re.compile(r"[.!?\n](?=\s|$)")
 _LEAD_IN = re.compile(
-    r"^(?:(?:also|so|but|then|mainly|mostly|especially|particularly|including|such as|like|"
-    r"the|a|an|my|our|some|any|anything|everything|all|things|stuff|topics|about|on|in|of|with|to)\s+"
-    r"|(?:i|we)(?:['\u2019]m|\s+am|\s+are)?\s+(?:\w+ly\s+|also\s+|very\s+)*"
+    r"(?:(?:also|so|but|then|mainly|mostly|especially|particularly|including|such as|like|"
+    r"the|a|an|my|our|some|any|anything|everything|all|things|stuff|topics|about|on|in|of|with|to) "
+    r"|(?:i|we)(?:['\u2019]m| am| are)? (?:\w+ly |also |very )*"
     r"(?:read|work|follow|like|love|care|enjoy|study|build|write|do|use|want|learn|focus|track|"
-    r"interested)\w*\s+"
-    r"|(?:read|work|follow|interested|care|focus|learn)(?:ing|ed|s)?\s+)",
+    r"interested)\w* "
+    r"|(?:read|work|follow|interested|care|focus|learn)(?:ing|ed|s)? )",
     re.IGNORECASE,
 )
-_TRAILER = re.compile(r"\s+(?:closely|mostly|mainly|etc|too|as well|a lot|in general|stuff)$", re.I)
+_TRAILERS = (
+    " closely",
+    " mostly",
+    " mainly",
+    " etc",
+    " too",
+    " as well",
+    " a lot",
+    " in general",
+    " stuff",
+)
 _NEGATED_LIST = re.compile(
     r"\b(?:not (?:really |very |that )?interested|(?:don['\u2019]?t|do not) (?:really )?"
     r"(?:care|want|like|read|follow)|no interest|nothing (?:on|about)|avoid|except)\b",
@@ -133,11 +143,21 @@ def _strong_labels(phrase: str) -> list[str]:
 
 def _trim(phrase: str) -> str:
     phrase = " ".join(phrase.split()).strip(" .,'\"")
+    # Whitespace is now one space. Move the boundaries instead of searching
+    # every suffix for a run of whitespace or copying the whole phrase per trim.
+    start, end = 0, len(phrase)
     while True:
-        shorter = _TRAILER.sub("", _LEAD_IN.sub("", phrase, count=1)).strip()
-        if shorter == phrase:
-            return phrase
-        phrase = shorter
+        lead = _LEAD_IN.match(phrase, start, end)
+        if lead:
+            start = lead.end()
+        for tail in _TRAILERS:
+            pos = end - len(tail)
+            if pos >= start and phrase[pos:end].lower() == tail:
+                end = pos
+                break
+        else:
+            if not lead:
+                return phrase[start:end]
 
 
 def _phrases(text: str) -> tuple[list[str], list[str]]:
