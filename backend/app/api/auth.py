@@ -667,9 +667,8 @@ async def logout(request: Request, response: Response, body: TokenRefresh | None
 @router.get("/registration")
 async def registration_state(session: AsyncSession = Depends(get_db)) -> dict:
     """What the sign-up page should offer (#153)."""
-    from app.services.registration import can_register, effective_mode
-
     from app.services.newsletter_address import inbound_configured
+    from app.services.registration import can_register, effective_mode
 
     mode = effective_mode()
     allowed, _ = await can_register(session)
