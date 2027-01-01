@@ -131,3 +131,20 @@ A value of one restores serial scheduling within each import.
 - Both offline study tools have passing unit checks. The blind review
   generator produced two sheets for 41 complete pairs and separated nine
   incomplete results. No reviewer scores were generated.
+
+### Final local follow-up
+
+All 191 Vitest tests and 10 Chromium scenarios passed. Frontend lint reported
+two warnings and no errors. The first GitHub run flagged three backend type
+errors. The corrections passed ten targeted scheduler, rendering and time
+budget tests. The CI mypy command passed on all 203 source files locally.
+
+A follow-up phone trace identified a 44 px jump when invite actions loaded.
+Grouping those links and limiting the background photo to wider screens
+reduced the resource transfer total from 543,633 to 444,001 bytes. Across
+three fresh browser contexts per build, median cumulative layout shift fell
+from 0.110 to zero. Median largest contentful paint went from 3.49 to 3.28 s,
+still above 2.5 s. This comparison is between two local PR builds. Chromium
+used a 360 x 740 viewport, 4x CPU slowdown, 150 ms latency, 1.6 Mbps download
+and a simulated guest invite response. Other checks shared the machine. Check
+field percentiles after rollout before attributing a speed change to this work.
