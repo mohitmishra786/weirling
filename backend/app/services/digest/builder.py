@@ -5,6 +5,7 @@ import hashlib
 import math
 import re
 import uuid
+from collections import Counter
 from datetime import UTC, datetime, timedelta
 
 from sqlalchemy import func, or_, select, true
@@ -486,7 +487,8 @@ async def build_digest(user: User, session: AsyncSession) -> Digest:
     primary_ids = {item.id for item in content_items}
     serendipity_items = [item for item in serendipity_items if item.id not in primary_ids]
     all_items = content_items + serendipity_items
-    considered = len(all_items)
+    pool = {item.id for item in all_items}
+    considered = len(pool)
     if not all_items:
         logger.warning(f"No content items found for user {user.id} digest")
 
@@ -605,6 +607,24 @@ async def build_digest(user: User, session: AsyncSession) -> Digest:
         and _minutes(item) > user.digest_minutes
         and item.id not in selected
     ]
+    # Exactly one reason for every omitted candidate. These are the decisions
+    # made at build time, independent of future scoring or preference changes.
+    finalists = {row[0].id for row in ranked}
+    over = {item.id for item in too_long}
+    omissions: dict[str, str] = {}
+    for key in pool - selected:
+        if key not in representatives:
+            reason = "grouped"
+        elif key in judged_off_topic:
+            reason = "relevance"
+        elif key in over:
+            reason = "over_budget"
+        elif key not in finalists:
+            reason = "shortlist"
+        else:
+            reason = "layout"
+        omissions[str(key)] = reason
+
     failures = await session.scalar(
         select(func.count(Source.id)).where(Source.user_id == user.id, Source.fetch_error_count > 0)
     )
@@ -612,6 +632,8 @@ async def build_digest(user: User, session: AsyncSession) -> Digest:
         coverage={
             "budget": user.digest_minutes,
             "considered": considered,
+            "omissions": omissions,
+            "reasons": dict(Counter(omissions.values())),
             "grouped": considered - len(all_items),
             "selected": total,
             "over_budget": len(too_long),

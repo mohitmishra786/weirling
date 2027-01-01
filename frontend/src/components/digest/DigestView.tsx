@@ -217,6 +217,10 @@ export function DigestView({ digest, userCreatedAt }: DigestViewProps) {
         {coverage && <details className="mt-2 text-sm">
           <summary className="cursor-pointer py-2 font-semibold">What did I miss?{coverage.budget && ` · ${coverage.budget} min budget`}</summary>
           <p>{coverage.considered} candidates considered · {coverage.selected} chosen · {coverage.grouped} repeat reports grouped · {coverage.over_budget} followed stories longer than the budget · {coverage.other} other omissions from ranking and limits.</p>
+          {coverage.reasons && coverage.other > 0 && <p className="my-2">
+            Of those other omissions, {coverage.reasons.relevance ?? 0} had weaker topic matches,
+            {" "}{coverage.reasons.shortlist ?? 0} missed the shortlist and {coverage.reasons.layout ?? 0} didn’t fit the final mix.
+          </p>}
           {coverage.outside.map(story => <Link key={story.id} className="block py-2 underline" href={`/read/${story.id}`}>
             {story.title}{story.minutes && ` · ${story.minutes} min`}
           </Link>)}

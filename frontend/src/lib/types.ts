@@ -144,6 +144,7 @@ export interface DigestItem {
 
 export interface Digest {
   coverage?: {
+    reasons?: Record<string, number>;
     considered: number; grouped: number; selected: number; other: number;
     budget: number | null; over_budget: number; failed: number;
     outside: { id: string; title: string; minutes: number | null }[];
@@ -298,7 +299,7 @@ export interface WhyNotSeen {
   score: number;
   explanation: string;
   why_topics: string | null;
-  verdict: "shown" | "not_an_article" | "not_followed" | "ranked_below_cutoff" | "no_digest_yet" | "outside_window";
+  verdict: "omitted" | "shown" | "not_an_article" | "not_followed" | "ranked_below_cutoff" | "no_digest_yet" | "outside_window";
   message: string;
   latest_digest_cutoff: number | null;
   contributions: { signal: string; feature: number; weight: number; contribution: number; has_data: boolean }[];

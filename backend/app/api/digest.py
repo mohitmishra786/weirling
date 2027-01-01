@@ -841,6 +841,7 @@ async def _build_digest_read(
     from app.services.feed_identity import visible_item_filter
 
     coverage = dict(digest.coverage or {})
+    coverage.pop("omissions", None)  # private lookup, never part of the payload
     outside = [uuid.UUID(key) for key in coverage.pop("outside_ids", [])]
     content_map: dict = {}
     if content_ids or outside:

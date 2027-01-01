@@ -46,11 +46,21 @@ async def _prune_telemetry_async(now: datetime | None = None) -> dict:
     from app.models.digest import DigestImpression
 
     days = get_settings().telemetry_raw_retention_days
-    if days <= 0:
-        return {"status": "disabled"}
     cutoff = (now or datetime.now(UTC)) - timedelta(days=days)
 
     async with AsyncSessionLocal() as session:
+        # Omission lookups have a fixed, shorter life even when raw reading
+        # telemetry is retained indefinitely. Keep only the aggregate report.
+        await session.execute(
+            text("""
+            UPDATE digests SET coverage = coverage - 'omissions'
+            WHERE generated_at < :expiry AND coverage ? 'omissions'
+        """),
+            {"expiry": (now or datetime.now(UTC)) - timedelta(days=14)},
+        )
+        if days <= 0:
+            await session.commit()
+            return {"status": "disabled"}
         await session.execute(text(_ROLLUP), {"cutoff": cutoff})
         deleted = await session.execute(
             delete(DigestImpression).where(DigestImpression.shown_at < cutoff)
