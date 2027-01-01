@@ -264,6 +264,7 @@ async def test_status_ignores_other_users_private_items(db_session):
             source_id=mine.id,
             url=f"{feed}/mine",
             title="Mine",
+            reading_time_minutes=3,
             embedding=[1.0] * 384,
             fetched_at=datetime.now(UTC),
         )
@@ -271,4 +272,7 @@ async def test_status_ignores_other_users_private_items(db_session):
     await db_session.flush()
     status = await first_digest_flow.first_digest_status(db_session, me.id)
     assert status["preview"]["title"] == "Mine"
+    assert status["preview"]["minutes"] == 3
+    assert status["preview"]["host"] == "shared-status.example.com"
+    assert status["preview"]["original_only"] is True
     assert status["ready"]

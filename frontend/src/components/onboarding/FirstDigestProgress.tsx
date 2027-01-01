@@ -122,7 +122,12 @@ export function FirstDigestProgress({ onReady }: Props) {
         <Step done={Boolean(status?.digest_id)} active={Boolean(status?.ready)} label="Ranking for you" />
       </ul>
       {status?.preview && <div className="card mt-4 max-w-md p-4 text-left">
-        <p className="text-sm">From your feed · Ranking is still in progress</p>
+        <p className="text-sm">Ranking is still in progress</p>
+        <p className="mt-2 text-sm [overflow-wrap:anywhere]">
+          {status.preview.host || "From your feed"}
+          {status.preview.minutes && status.preview.minutes > 0 ? ` · ${status.preview.minutes} min` : ""}
+          {status.preview.original_only ? " · Read at source" : ""}
+        </p>
         <Link href={`/read/${status.preview.id}`} className="block py-2 font-serif text-lg underline [overflow-wrap:anywhere]">{status.preview.title}</Link>
       </div>}
       {Boolean(status?.failed) && <Link href="/sources" className="my-3 underline">{status?.failed} sources need attention</Link>}

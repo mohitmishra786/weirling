@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import uuid
 from datetime import UTC, datetime, timedelta
+from urllib.parse import urlsplit
 
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -87,14 +88,36 @@ async def first_digest_status(session: AsyncSession, user_id: uuid.UUID) -> dict
         if items and not digest_id:
             first = (
                 await session.execute(
-                    select(ContentItem.id, ContentItem.title)
+                    select(
+                        ContentItem.id,
+                        ContentItem.title,
+                        ContentItem.url,
+                        ContentItem.reading_time_minutes,
+                        ContentItem.owner_user_id,
+                        ContentItem.extraction_method,
+                        (func.length(ContentItem.full_text) > 0).label("has_text"),
+                    )
                     .where(*scope)
                     .order_by(ContentItem.fetched_at.desc(), ContentItem.id)
                     .limit(1)
                 )
             ).first()
             if first:
-                preview = {"id": str(first.id), "title": first.title}
+                from app.services.display_policy import may_display_full_text
+
+                try:
+                    url = urlsplit(first.url)
+                    host = url.hostname if url.scheme in {"https", "http"} else None
+                except ValueError:
+                    host = None
+                preview = {
+                    "id": str(first.id),
+                    "title": first.title,
+                    "host": host,
+                    "minutes": first.reading_time_minutes,
+                    "original_only": not first.has_text
+                    or not may_display_full_text(first, user_id),
+                }
 
     # A single short feed should not sit at the five-story gate until timeout.
     small_ready = 0 < items < READY_ITEMS and items == embedded and sources_total == sources_fetched

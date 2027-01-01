@@ -622,7 +622,7 @@ export interface CalibrationItem {
 
 export interface FirstDigestStatus {
   failed?: number;
-  preview?: { id: string; title: string } | null;
+  preview?: { id: string; title: string; minutes?: number | null; host?: string | null; original_only?: boolean } | null;
   sources_total: number;
   sources_fetched: number;
   items: number;
