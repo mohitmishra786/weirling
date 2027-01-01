@@ -32,14 +32,15 @@ export default function RootPage() {
       </header>
       <div className="mx-auto max-w-5xl px-5 pb-10 pt-6 sm:py-14">
         <h1 className="font-playfair text-5xl italic tracking-tight sm:text-7xl">Your feeds, in ten minutes.</h1>
-        <p className="my-5 max-w-2xl text-lg text-stone-200">Choose how long to read. Weirling groups repeat coverage, explains each pick and keeps the rest in your feed.</p>
+        <p className="my-5 max-w-2xl text-lg text-stone-200">An RSS reader that turns the blogs, Substacks, YouTube channels and papers you follow into one short daily digest. You choose how long to read. It explains each pick and keeps the rest in your feed.</p>
         <div className="flex flex-col items-start gap-5 sm:flex-row sm:items-center">
-          <a href="#sample" className="rounded-full bg-[#b45309] px-5 py-3 font-medium">Try a sample edition</a>
+          <a href={access.href} className="rounded-full bg-[#b45309] px-5 py-3 font-medium">{access.label}</a>
           <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
-            <a href={access.href} className="underline">{access.label}</a>
-            {state?.invite_required && state.hosted && <a href="/register" className="underline">I have a code</a>}
+            <a href="#sample" className="underline">Try a sample edition</a>
+            {state?.hosted && (state.invite_required || state.full) && <a href="/register" className="underline">I have a code</a>}
           </div>
         </div>
+        {state?.hosted && state.open && <p className="mt-4 text-sm text-stone-300">Free while in beta. No card, no invite code.</p>}
       </div>
     </div>
     <div id="sample" className="mx-auto max-w-5xl px-3"><SampleEdition /></div>
@@ -49,8 +50,8 @@ export default function RootPage() {
 
 const SELF_HOST_URL = "https://mohitmishra786.github.io/weirling/DEPLOYMENT/";
 
-// Below the hero (#146): who it's for, a real digest, prices, and the
-// honest limits. Copy avoids the PRODUCT_STRATEGY "claims to avoid": no
+// Below the hero (#146): who it's for, a real digest, what it costs, the
+// honest limits and common questions. Copy avoids the PRODUCT_STRATEGY "claims to avoid": no
 // proven-better claims, no "every platform", no paywall bypass.
 function LandingSections() {
   const state = useRegistration();
@@ -125,41 +126,32 @@ function LandingSections() {
         </div>
       </section>
 
-      <section className="mx-auto max-w-5xl px-6 pb-24" aria-labelledby="pricing-heading">
+      <section id="pricing" className="mx-auto max-w-5xl px-6 pb-24" aria-labelledby="pricing-heading">
         <h2 id="pricing-heading" className="font-playfair text-4xl italic sm:text-5xl">
-          Simple pricing
+          Free while in beta
         </h2>
-        <p className="mt-3 text-white/80">
-          {state?.newsletter_configured ? "Verify your email before forwarding newsletters to your personal address." :
-            "Newsletter forwarding requires an enabled mail receiver. Check availability in Sources."}
+        <p className="mt-4 max-w-2xl text-white/70">
+          Everything on weirling.com is included and no card is needed. Paid plans may come later.
+          We&apos;ll email you before anything changes, and you can export your data at any time.
         </p>
-        <p className="mt-4 text-white/70">
-          {state?.hosted && state.open ? "30 days free with everything in Pro. No card needed to start." :
-            state?.invite_required ? <>Invitation required. <a className="underline" href="/register">I have a code</a></> : "Hosted plans. Check availability before signing up."}
-        </p>
-        <div className="mt-10 grid gap-6 md:grid-cols-3">
+        <div className="mt-10 grid gap-6 md:grid-cols-2">
+          {/* The limits are HOSTED_PLAN_QUOTAS in compose.vps.yml. */}
           <PlanCard
-            name="Reader"
-            price="$6"
-            yearly="or $54 a year"
-            points={["500 feeds", "200 AI summaries a day", "100 newsletters a day where enabled", "Daily or weekly digest"]}
-          />
-          <PlanCard
-            name="Pro"
-            price="$12"
-            yearly="or $108 a year"
+            name="weirling.com"
+            price="Free"
+            note="While in beta"
             points={[
-              "2,000 feeds",
-              "1,000 AI summaries a day",
-              "Twice-daily digests and story synthesis",
-              "API and MCP access, priority fetching",
+              "Up to 300 feeds and 50 creators",
+              "60 AI summaries a day",
+              "Daily, twice-daily or weekly digest",
+              "Nothing to install",
             ]}
             highlight
           />
           <PlanCard
             name="Self-hosted"
             price="Free"
-            yearly="MIT licensed, on your server"
+            note="MIT licensed, on your server"
             points={["Every feature, no limits", "Your own LLM key, or local models", "One Docker Compose file"]}
             href={SELF_HOST_URL}
             cta="Self-host it"
@@ -196,6 +188,47 @@ function LandingSections() {
         </div>
       </section>
 
+      <section className="mx-auto max-w-5xl px-6 pb-24" aria-labelledby="questions-heading">
+        <h2 id="questions-heading" className="font-playfair text-4xl italic sm:text-5xl">
+          Questions
+        </h2>
+        <dl className="mt-8 grid gap-8 md:grid-cols-2">
+          <div>
+            <dt className="font-semibold">Do I need to know what RSS is?</dt>
+            <dd className="mt-2 text-sm leading-relaxed text-white/70">
+              No. Type what you&apos;re interested in and pick from ready-made lists of sources, or paste the
+              address of a site you like. Weirling finds its feed.
+            </dd>
+          </div>
+          <div>
+            <dt className="font-semibold">I already use Feedly or another reader. Can I switch?</dt>
+            <dd className="mt-2 text-sm leading-relaxed text-white/70">
+              Yes. Export your list as an OPML file and import it. The{" "}
+              <a className="underline" href="/guides/feedly">Feedly guide</a> shows each step, and{" "}
+              <a className="underline" href="/vs">the comparisons</a> cover six other readers.
+            </dd>
+          </div>
+          <div>
+            <dt className="font-semibold">What about newsletters?</dt>
+            <dd className="mt-2 text-sm leading-relaxed text-white/70">
+              Substack and other newsletters that publish a feed work like any source.{" "}
+              {state?.newsletter_configured ? (
+                <>For the rest, <a className="underline" href="/guides/newsletters">forward them by email</a>.</>
+              ) : (
+                "Forwarding newsletters by email isn't available on weirling.com yet."
+              )}
+            </dd>
+          </div>
+          <div>
+            <dt className="font-semibold">How does it decide what I see?</dt>
+            <dd className="mt-2 text-sm leading-relaxed text-white/70">
+              It starts from the topics you choose, then learns from what you open, finish and rate.{" "}
+              <a className="underline" href="/how-it-works">How the ranking works</a>.
+            </dd>
+          </div>
+        </dl>
+      </section>
+
       <footer className="border-t border-white/10">
         <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-4 px-6 py-8 text-sm text-white/60">
           <Logo />
@@ -203,6 +236,7 @@ function LandingSections() {
             {[
               ["/how-it-works", "How it works"],
               ["/vs", "Compare"],
+              ["/guides/feedly", "Move from Feedly"],
               ["/privacy", "Privacy"],
               ["/terms", "Terms"],
               ["https://github.com/mohitmishra786/weirling", "GitHub"],
@@ -267,7 +301,7 @@ function DemoVideo() {
 function PlanCard({
   name,
   price,
-  yearly,
+  note,
   points,
   highlight = false,
   href,
@@ -275,7 +309,7 @@ function PlanCard({
 }: {
   name: string;
   price: string;
-  yearly: string;
+  note: string;
   points: string[];
   highlight?: boolean;
   href?: string;
@@ -291,9 +325,8 @@ function PlanCard({
       <h3 className="text-lg font-semibold">{name}</h3>
       <p className="mt-3">
         <span className="font-playfair text-4xl italic">{price}</span>
-        {price.startsWith("$") && <span className="text-white/60"> a month</span>}
       </p>
-      <p className="text-sm text-white/60">{yearly}</p>
+      <p className="text-sm text-white/60">{note}</p>
       <ul className="mt-5 flex-1 space-y-2 text-sm text-white/80">
         {points.map((pt) => (
           <li key={pt}>{pt}</li>

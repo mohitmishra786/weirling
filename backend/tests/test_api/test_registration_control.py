@@ -91,3 +91,62 @@ async def test_open_mode_lets_anyone_register(client: AsyncClient, mode):
     mode("open")
     for _ in range(3):
         assert (await client.post("/api/v1/auth/register", json=_creds())).status_code == 201
+
+
+@pytest.mark.asyncio
+async def test_open_hosted_stops_at_the_account_limit(
+    client: AsyncClient, mode, db_session, monkeypatch
+):
+    from datetime import UTC, datetime, timedelta
+
+    from sqlalchemy import func, select, update
+
+    from app.models.user import User
+
+    mode("open", deployment="hosted", codes="friend-1")
+    s = registration.get_settings()
+    monkeypatch.setattr(s, "hosted_max_accounts", 2)
+    monkeypatch.setattr(s, "signup_per_domain_per_hour", 0)
+    signup = {"accept_terms": True}
+    with patch("app.utils.email.send_email", new=AsyncMock()) as send:
+        for _ in range(2):
+            resp = await client.post("/api/v1/auth/register", json=_creds(**signup))
+            assert resp.status_code == 201
+        state = (await client.get("/api/v1/auth/registration")).json()
+        assert state["open"] is False and state["full"] is True
+        assert state["invite_required"] is False
+
+        refused = await client.post("/api/v1/auth/register", json=_creds(**signup))
+        assert refused.status_code == 403
+        assert refused.json()["detail"] == registration.FULL_MESSAGE
+        send.reset_mock()
+        link = await client.post(
+            "/api/v1/auth/magic-link/request",
+            json={"email": "late@example.com", "accept_terms": True},
+        )
+        assert link.status_code == 202
+        send.assert_not_called()
+        invited = await client.post(
+            "/api/v1/auth/register", json=_creds(invite_code="friend-1", **signup)
+        )
+        assert invited.status_code == 201
+
+        # Sign-ups nobody confirmed stop holding a place after a week.
+        await db_session.execute(
+            update(User).values(created_at=datetime.now(UTC) - timedelta(days=8))
+        )
+        await db_session.commit()
+        state = (await client.get("/api/v1/auth/registration")).json()
+        assert state["open"] is True and "full" not in state
+        await db_session.execute(update(User).values(email_verified_at=datetime.now(UTC)))
+        await db_session.commit()
+        assert (await client.get("/api/v1/auth/registration")).json()["full"] is True
+    assert (await db_session.execute(select(func.count(User.id)))).scalar() == 3
+
+
+@pytest.mark.asyncio
+async def test_account_limit_is_ignored_on_selfhost(client: AsyncClient, mode, monkeypatch):
+    mode("open")
+    monkeypatch.setattr(registration.get_settings(), "hosted_max_accounts", 1)
+    for _ in range(2):
+        assert (await client.post("/api/v1/auth/register", json=_creds())).status_code == 201

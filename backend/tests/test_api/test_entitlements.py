@@ -105,6 +105,11 @@ async def test_hosted_trial_user_blocked_at_source_limit(
 
     resp = await _add_source(client, headers, "https://c.example.com")
     assert resp.status_code == 402
+    assert "Your plan includes 2 sources" in resp.json()["detail"]
+    assert "Subscribe" not in resp.json()["detail"]  # nothing to buy while billing is off
+
+    monkeypatch.setattr(entitlements.settings, "billing_provider", "lemonsqueezy")
+    resp = await _add_source(client, headers, "https://c.example.com")
     assert "Subscribe to raise it" in resp.json()["detail"]
 
 

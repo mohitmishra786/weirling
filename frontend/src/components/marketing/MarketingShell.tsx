@@ -22,6 +22,7 @@ export function MarketingShell({ children }: { children: React.ReactNode }) {
       <footer className="border-t border-stone-200 px-4 py-8 text-center text-sm text-stone-600 dark:border-stone-800 dark:text-stone-400">
         <p>
           <a href="/sample" className="underline">Try the sample</a> · <a href="/vs" className="underline">Compare readers</a> ·{" "}
+          <a href="/guides/feedly" className="underline">Move from Feedly</a> ·{" "}
           <a
             href="https://github.com/mohitmishra786/weirling"
             className="underline hover:text-prism-700 dark:hover:text-prism-200"

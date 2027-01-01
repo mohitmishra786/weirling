@@ -90,6 +90,9 @@ class Settings(BaseSettings):
     # selfhost (only the first account), open on hosted.
     registration_mode: str = ""
     registration_invite_codes: str = ""
+    # Hosted with REGISTRATION_MODE=open: stop taking sign-ups at this many
+    # accounts (0 = no limit). An invite code still works when it is full.
+    hosted_max_accounts: int = 0
     # Email verification before any non-verification email or inbound
     # newsletter (#175): "auto" = required on hosted, off on selfhost.
     email_verification: str = "auto"
@@ -354,6 +357,12 @@ class Settings(BaseSettings):
     rate_limit_enabled: bool = True
     rate_limit_login_per_minute: int = 10
     rate_limit_register_per_minute: int = 5
+    # Sign-ups, sign-in links and resent confirmations, each, per address a day.
+    rate_limit_register_per_day: int = 20
+    # Header holding the visitor's address, set by a proxy that overwrites what
+    # the visitor sends (Cloudflare: CF-Connecting-IP). Empty: the first
+    # X-Forwarded-For value, which a visitor can fake unless your proxy drops it.
+    client_ip_header: str = ""
 
     # Ranking-signal tunables (audit 05-8). Previously hard-coded magic constants;
     # exposed so they can be tuned per-deployment (and eventually learned) without
@@ -448,9 +457,13 @@ class Settings(BaseSettings):
     health_worker_stale_minutes: int = 30
     health_ingest_stale_hours: int = 6
     health_queue_backlog: int = 1000
-    # Prometheus (#170): price of your LLM provider per million tokens (USD),
-    # for the readprism_llm_cost_usd_24h series. 0 leaves cost out.
+    # Price of your LLM provider per million tokens (USD), for the
+    # readprism_llm_cost_usd_24h series (#170) and the daily budget below.
+    # 0 leaves cost out.
     llm_cost_per_million_tokens: float = 0.0
+    # Most the instance's own AI keys may spend in a UTC day, all readers
+    # together (USD). Past it, extracts replace summaries. 0 = no limit.
+    llm_daily_budget_usd: float = 0.0
     # Operator alerts (#171), evaluated every 10 minutes. Delivered to an ntfy
     # topic URL (e.g. https://ntfy.sh/<topic>) and/or an operator email; with
     # neither set, alerts are only logged. Queue targets come from ADR 0001.
@@ -692,6 +705,8 @@ def validate_settings(s: Settings) -> None:
             )
             s.secret_key = _DEV_ONLY_SECRET_KEY
         return
+    if s.llm_daily_budget_usd > 0 and s.llm_cost_per_million_tokens <= 0:
+        raise RuntimeError("LLM_DAILY_BUDGET_USD needs LLM_COST_PER_MILLION_TOKENS to be set.")
     for name, value in (("SECRET_KEY", s.secret_key), ("REFRESH_SECRET_KEY", s.refresh_secret_key)):
         if name == "REFRESH_SECRET_KEY" and not value:
             continue  # optional; falls back to SECRET_KEY

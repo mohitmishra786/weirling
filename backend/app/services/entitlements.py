@@ -108,9 +108,11 @@ def limit(user: User, quota: str) -> int:
 
 
 def _upgrade_hint(user: User) -> str:
+    from app.services.billing import billing_enabled
+
     plan = _plan(user)
     if plan in (PAUSED, "trial"):
-        return " Subscribe to raise it."
+        return " Subscribe to raise it." if billing_enabled() else ""
     if plan == "reader":
         return " The Pro plan raises it."
     return " Contact support to raise it."

@@ -23,9 +23,10 @@ export interface ComparisonData {
   sources: ComparisonSource[];
 }
 
-/** Our own plans, in one place so every comparison page agrees (D-18). */
+/** Our own price, in one place so every comparison page agrees. The plans for
+ * later are in docs/HOSTING.md. */
 export const WEIRLING_PRICING =
-  "Self-hosted: free (MIT). Hosted: Reader $6/mo or $54/yr, Pro $12/mo or $108/yr, 30-day Pro trial";
+  "Free while in beta, up to 300 feeds, no card. Self-hosted: free (MIT)";
 
 export function ComparisonPage({ data }: { data: ComparisonData }) {
   return (

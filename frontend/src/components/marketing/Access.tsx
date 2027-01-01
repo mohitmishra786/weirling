@@ -6,12 +6,15 @@ import { api } from "../../lib/api";
 type Registration = Awaited<ReturnType<typeof api.auth.registration>>;
 
 export function accessFor(state?: Registration | null) {
+  // Still loading, and what search engines index: true on any instance.
+  if (state === undefined) return { href: "/register", label: "Create account" };
   if (!state) return { href: "/register", label: "Check access" };
   if (state.demo_mode) return { href: "/login", label: "Try demo" };
   if (state.open) {
     if (state.first_account) return { href: "/register", label: "Set up Weirling" };
-    return { href: "/register", label: state.hosted ? "Start free trial" : "Create account" };
+    return { href: "/register", label: state.hosted ? "Start free" : "Create account" };
   }
+  if (state.full) return { href: "/waitlist", label: "Join the waiting list" };
   if (state.invite_required)
     return { href: state.hosted ? "/waitlist" : "/register", label: state.hosted ? "Request an invite" : "Use invite code" };
   return { href: "/login", label: "Sign in" };
@@ -38,6 +41,12 @@ export function AccessLink({ className }: { className?: string }) {
 export function InviteInstructions() {
   const state = useRegistration();
   if (!state) return <a href="/register">Check registration availability</a>;
+  if (state.full) return (
+    <>
+      <p>Every place in the free beta is taken right now. <a className="underline" href="mailto:hello@weirling.com?subject=Weirling%20waiting%20list">Email hello@weirling.com</a> and we’ll write back when one opens.</p>
+      <p className="mt-4"><a className="underline" href="/register">I have an invite code</a></p>
+    </>
+  );
   if (!state.invite_required || state.demo_mode) return <AccessLink />;
   return (
     <>

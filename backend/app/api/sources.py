@@ -116,7 +116,7 @@ async def list_packs(
     from app.services.cold_start.starter_packs import list_starter_packs
 
     wanted = [t for t in (part.strip() for part in topics.split(",")) if t]
-    suggested = await suggest_packs(wanted) if wanted else []
+    suggested = await suggest_packs(wanted, user=current_user) if wanted else []
     followed = {
         row[0]
         for row in (

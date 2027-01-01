@@ -73,8 +73,22 @@ the default `DIGEST_LLM_SUMMARY_LIMIT=20`, and measure actual spend. It covers
 the default 12-item digest. A reader who picks up to 30 items, or has used the
 day's AI allowance, gets extracts for the rest.
 
-The overlay sets hosted production mode, invite signup, the public URLs and
-secure cookies. It overrides the example's paused-account deletion setting
+The overlay sets hosted production mode, the public URLs and secure cookies.
+Sign-up is open and free, within limits set in the same file:
+
+| Limit | Value | Change it with |
+|---|---|---|
+| Accounts | 50 | `VPS_MAX_ACCOUNTS` in `.env` |
+| AI spend a day, all readers | $2 | `VPS_LLM_DAILY_BUDGET_USD` in `.env` |
+| Per reader | 300 feeds, 50 creators, 60 AI summaries a day | `HOSTED_PLAN_QUOTAS` in `compose.vps.yml`, and the numbers on the home page |
+| Sign-ups per address | 5 a minute, 20 a day | `RATE_LIMIT_REGISTER_PER_MINUTE`, `RATE_LIMIT_REGISTER_PER_DAY` |
+
+The account limit keeps daily email under the 100 a day that Resend's free
+plan allows. Restart the backend and workers after changing a value. Keep the
+API reachable only through the tunnel: sign-up limits trust Cloudflare's
+`CF-Connecting-IP` header.
+
+The overlay also overrides the example's paused-account deletion setting
 with zero until you explicitly set `VPS_PAUSED_DELETE_DAYS`. Review restored
 trial dates and plan state before resuming scheduled work. Paused accounts
 can still lose updates when trials end. Agree on beta trial duration and

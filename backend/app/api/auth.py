@@ -77,6 +77,21 @@ verify_resend_rate_limit = RateLimiter(
     fail_closed=True,
 )
 
+
+def _daily(scope: str) -> RateLimiter:
+    return RateLimiter(
+        max_requests=settings.rate_limit_register_per_day,
+        window_seconds=86400,
+        scope=scope,
+        fail_closed=True,
+    )
+
+
+# Each of these can send an email to an address the caller chose.
+register_daily_limit = _daily("register_day")
+magic_link_daily_limit = _daily("magic_day")
+verify_resend_daily_limit = _daily("verify_resend_day")
+
 _DOMAIN_LIMIT_DETAIL = "Too many new accounts from this email domain. Try again in an hour."
 
 # Precomputed bcrypt hash of a random string, used to spend the same time on a
@@ -358,7 +373,7 @@ async def demo_login(
     "/register",
     response_model=Token,
     status_code=status.HTTP_201_CREATED,
-    dependencies=[Depends(register_rate_limit)],
+    dependencies=[Depends(register_rate_limit), Depends(register_daily_limit)],
 )
 async def register(
     body: UserCreate,
@@ -461,7 +476,7 @@ async def _create_magic_token(email: str) -> str:
 @router.post(
     "/magic-link/request",
     status_code=status.HTTP_202_ACCEPTED,
-    dependencies=[Depends(magic_link_rate_limit)],
+    dependencies=[Depends(magic_link_rate_limit), Depends(magic_link_daily_limit)],
 )
 async def magic_link_request(
     body: MagicLinkRequest, session: AsyncSession = Depends(get_db)
@@ -586,7 +601,7 @@ async def verify_email(body: EmailVerify, session: AsyncSession = Depends(get_db
 @router.post(
     "/verify-email/resend",
     status_code=status.HTTP_202_ACCEPTED,
-    dependencies=[Depends(verify_resend_rate_limit)],
+    dependencies=[Depends(verify_resend_rate_limit), Depends(verify_resend_daily_limit)],
 )
 async def resend_verification(user: User = Depends(get_current_user)) -> dict:
     from app.services.email_verification import send_verification_email
@@ -684,6 +699,8 @@ async def registration_state(session: AsyncSession = Depends(get_db)) -> dict:
         "first_account": not await has_users(session),
         "hosted": s.deployment_mode == "hosted",
     }
+    if mode == "open" and not allowed:
+        res["full"] = True
     if s.demo_mode:
         res["demo_mode"] = True
     return res

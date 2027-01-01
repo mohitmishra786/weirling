@@ -22,6 +22,20 @@ describe("/vs pages", () => {
   });
 });
 
+it("shows no prices of our own while the beta is free", () => {
+  const home = readFileSync(join(VS, "../page.tsx"), "utf8");
+  const ours = readFileSync(join(VS, "../../components/marketing/ComparisonPage.tsx"), "utf8");
+  for (const src of [home, ours]) expect(src).not.toMatch(/\$\d/);
+});
+
+it("repeats the beta limits the server applies", () => {
+  const overlay = readFileSync(join(VS, "../../../../compose.vps.yml"), "utf8");
+  const quotas = JSON.parse(overlay.match(/HOSTED_PLAN_QUOTAS: '(.+)'/)![1]).trial;
+  const home = readFileSync(join(VS, "../page.tsx"), "utf8");
+  expect(home).toContain(`Up to ${quotas.sources} feeds and ${quotas.creators} creators`);
+  expect(home).toContain(`${quotas.llm_summaries_per_day} AI summaries a day`);
+});
+
 it("uses a distinct canonical on each discovery and legal page", () => {
   const sitemap = readFileSync(join(VS, "../sitemap.ts"), "utf8");
   for (const slug of ["sample", "vs", "vs/scour", "guides/feedly", "guides/newsletters", "privacy", "terms", "subprocessors", "contact"]) {

@@ -18,6 +18,7 @@ from app.schemas.creator import (
     CreatorUpdate,
     FollowedCreatorRead,
 )
+from app.services import entitlements
 from app.services.creator.resolver import platform_capabilities, resolve_creator
 from app.services.entitlements import enforce_creator_limit
 from app.utils.logging import get_logger
@@ -165,7 +166,7 @@ async def get_creator_summary(
         for item in recent_items
         if item.summary_brief
     ]
-    if not summaries:
+    if not summaries or not await entitlements.take(current_user, entitlements.LLM_SUMMARIES):
         return {"summary": f"{creator.display_name} published {len(recent_items)} items this week."}
 
     summary_text = await summarizer.synthesize_topic(

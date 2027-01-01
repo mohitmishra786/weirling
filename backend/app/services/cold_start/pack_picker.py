@@ -12,6 +12,8 @@ from __future__ import annotations
 import asyncio
 import hashlib
 
+from app.models.user import User
+from app.services import entitlements
 from app.services.cold_start.starter_packs import StarterPack, list_starter_packs
 from app.services.cold_start.taxonomy import packs_for_topics
 from app.utils.cache import cache_get, cache_set
@@ -75,8 +77,14 @@ async def _ask_llm(topics: list[str], packs: list[StarterPack]) -> list[str] | N
     return picked[:MAX_PACKS] or None
 
 
-async def suggest_packs(topics: list[str], *, deadline: float = DEADLINE_SECONDS) -> list[str]:
-    """Pack ids for `topics`, best first, at most MAX_PACKS."""
+async def suggest_packs(
+    topics: list[str], *, user: User | None = None, deadline: float = DEADLINE_SECONDS
+) -> list[str]:
+    """Pack ids for `topics`, best first, at most MAX_PACKS.
+
+    A model call counts against `user`'s daily AI allowance; without any left
+    the taxonomy answers.
+    """
     wanted = [t.strip() for t in topics if t and t.strip()]
     if not wanted:
         return []
@@ -88,7 +96,8 @@ async def suggest_packs(topics: list[str], *, deadline: float = DEADLINE_SECONDS
     packs = list_starter_packs()
     picked: list[str] | None = None
     try:
-        picked = await asyncio.wait_for(_ask_llm(wanted, packs), timeout=deadline)
+        if user is None or await entitlements.take(user, entitlements.LLM_SUMMARIES):
+            picked = await asyncio.wait_for(_ask_llm(wanted, packs), timeout=deadline)
     except TimeoutError:
         logger.info("Pack choice took over %.0fs; using the taxonomy", deadline)
     except Exception as e:  # never block onboarding on the model

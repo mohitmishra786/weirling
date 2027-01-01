@@ -256,6 +256,8 @@ export const api = {
         newsletter_configured?: boolean;
         first_account?: boolean;
         hosted?: boolean;
+        /** Open, but every beta place is taken (HOSTED_MAX_ACCOUNTS). */
+        full?: boolean;
         demo_mode?: boolean;
       }>('/auth/registration'),
     login: (email: string, password: string) =>

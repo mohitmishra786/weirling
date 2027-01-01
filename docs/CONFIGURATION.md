@@ -54,6 +54,7 @@ restart keeps sessions and pending sign-in links. `make backup` snapshots it.
 | `LLM_MODEL_PRIMARY` | `openai/gpt-oss-120b` | Story synthesis and interest expansion. *Setup screen* |
 | `LLM_MODEL_FAST` | `openai/gpt-oss-20b` | Item summaries and topics. *Setup screen* |
 | `LLM_MODEL_SUMMARY`, `_TOPICS`, `_SYNTHESIS`, `_INTERESTS` | empty | Override the model for one task ([which model does what](DEPLOYMENT.md#which-model-does-what-225)). |
+| `LLM_DAILY_BUDGET_USD` | `0` | The most this instance's AI keys may spend in a UTC day, priced with `LLM_COST_PER_MILLION_TOKENS`. Past it, extracts replace summaries. `0` = no limit. Readers' own keys aren't counted. |
 | `LLM_SUMMARIZE` | `lazy` | `lazy`: only items that reach a digest or the reader. `all`: every item. |
 | `OPENAI_FALLBACK_ENABLED` | `false` | Use OpenAI too, with `OPENAI_API_KEY` and `OPENAI_MODEL` (e.g. `gpt-6-luna`). |
 | `LLM_ORDER` | `claude,xai,llm,openai` | The order providers are asked in. `llm` is the `LLM_*` endpoint. Providers without a key are skipped. |
@@ -117,6 +118,9 @@ DNS for deliverability (SPF, DKIM, DMARC) is in [Install & run](DEPLOYMENT.md#em
 | `HOSTED_HOST_POLLS_PER_HOUR` | `120` | Polls of any one website per hour, across all accounts. |
 | `HOSTED_MAX_SOURCES_PER_HOST` | `10` | Feeds one account may follow on the same website. |
 | `SIGNUP_PER_DOMAIN_PER_HOUR` | `10` | Sign-ups per email domain per hour. |
+| `HOSTED_MAX_ACCOUNTS` | `0` | With open registration, stop sign-ups at this many accounts (`0` = no limit). An invite code still works. |
+| `RATE_LIMIT_REGISTER_PER_MINUTE`, `RATE_LIMIT_REGISTER_PER_DAY` | `5`, `20` | Sign-ups, sign-in links and resent confirmations per visitor address, counted separately. |
+| `CLIENT_IP_HEADER` | empty | Header your proxy sets to the visitor's address (Cloudflare: `CF-Connecting-IP`). Empty uses the first `X-Forwarded-For` value, which visitors can fake unless your proxy drops it. |
 | `TELEMETRY_RAW_RETENTION_DAYS` | `90` | Raw reading telemetry kept before it is aggregated (`0` keeps it). |
 | `CONTENT_FULL_TEXT_RETENTION_DAYS` | `90` | Stored article text is cut to an excerpt after this many days. |
 
