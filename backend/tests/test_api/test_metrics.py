@@ -141,7 +141,11 @@ async def test_llm_status_reports_embedding_model(client: AsyncClient, test_user
     assert resp.status_code == 200
     body = resp.json()
     assert "embedding_model" in body
-    assert body["embedding_model"] == "all-MiniLM-L6-v2"
+    from app.utils.embeddings import is_hash_embeddings
+
+    assert body["embedding_model"] == (
+        "lexical-hash" if is_hash_embeddings() else "all-MiniLM-L6-v2"
+    )
     assert "embedding_is_hash" in body
     assert isinstance(body["embedding_is_hash"], bool)
 
