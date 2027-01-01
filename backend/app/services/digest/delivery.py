@@ -56,7 +56,7 @@ SIGNAL_LABELS = {
 
 def _top_signals(breakdown: dict, n: int = 2) -> list[str]:
     """Use the web card's stored explanation. Never turn raw features into percentages."""
-    contributions = breakdown.get("contributions") or {}
+    contributions: dict[str, float] = breakdown.get("contributions") or {}
     neutral = set(breakdown.get("no_data") or [])
     ranked = sorted(
         (
@@ -67,7 +67,7 @@ def _top_signals(breakdown: dict, n: int = 2) -> list[str]:
             and isinstance(value, int | float)
             and value > 0
         ),
-        key=contributions.get,
+        key=contributions.__getitem__,
         reverse=True,
     )
     if not ranked:
