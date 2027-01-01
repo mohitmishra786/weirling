@@ -67,3 +67,11 @@ def test_citations_go_but_blog_footnotes_and_tables_stay():
     )
     text = extract_html(blog, "https://blog.example/post").text
     assert "unrolling" in text and "Measured on an M4 laptop" in text
+
+
+def test_nul_characters_are_not_counted_as_words():
+    from app.services.ingestion.extract import extract_html
+
+    page = "<html><body><article><p>" + "\x00 " * 400 + "</p></article></body></html>"
+    assert extract_html(page).text == ""
+    assert extract_html("", feed_text="\x00 " * 400).text == ""

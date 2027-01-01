@@ -37,8 +37,8 @@ The full, configurable table is `DEFAULT_PLAN_QUOTAS` in `backend/app/config.py`
 Weirling does **not** run LLM summaries on every ingested feed item. Feed items
 receive fast extractive summaries at near-zero CPU cost during ingest. With a model configured, digest assembly can generate summaries
 for selected items before delivery, in addition to reader requests. The
-default DIGEST_LLM_SUMMARY_LIMIT is 20 per build. The [VPS plan](deploy/vps.md)
-starts with three. Count uncached calls, retries and story synthesis separately.
+default DIGEST_LLM_SUMMARY_LIMIT is 20 per build, also on the
+[VPS](deploy/vps.md). Count uncached calls, retries and story synthesis separately.
 
 ### 2. Cross-user summary caching
 

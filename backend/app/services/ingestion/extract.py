@@ -120,13 +120,17 @@ def extract_html(
     feed_text: str | None = None,
     rendered_html: str | None = None,
 ) -> Extraction:
-    kind = page_type_of(html or rendered_html or "")
-    feed = (feed_text or "").strip()
+    # Before counting words: the stored text has no NUL characters either.
+    html = (html or "").replace("\x00", "")
+    rendered_html = (rendered_html or "").replace("\x00", "")
+    feed_text = (feed_text or "").replace("\x00", "")
+    kind = page_type_of(html or rendered_html)
+    feed = feed_text.strip()
     if len(feed.split()) >= MIN_FEED_WORDS:
         return Extraction(feed, "feed", 0.95, "article" if kind == "unknown" else kind)
 
     logging.getLogger(__name__).info(
-        "citation_cleaner eligible=%d", any(hint in (html or "") for hint in _CITATION_HINTS)
+        "citation_cleaner eligible=%d", any(hint in html for hint in _CITATION_HINTS)
     )
     html = strip_citations(html)
     extracted = _trafilatura(html, url)

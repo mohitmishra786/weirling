@@ -68,8 +68,10 @@ Edit the existing entries in the private `.env` before the first application
 start. Preserve the original `SECRETS_ENCRYPTION_KEY` on a migration. Configure
 `REGISTRATION_INVITE_CODES`, `EMAIL_PROVIDER=resend`, `RESEND_API_KEY`,
 `FROM_EMAIL`, reply and support addresses, the physical address and grievance
-contact. Leave AI keys empty during rehearsal. With a model enabled, start
-with `DIGEST_LLM_SUMMARY_LIMIT=3` and measure actual spend.
+contact. Leave AI keys empty during rehearsal. With a model enabled, keep
+the default `DIGEST_LLM_SUMMARY_LIMIT=20`, and measure actual spend. It covers
+the default 12-item digest. A reader who picks up to 30 items, or has used the
+day's AI allowance, gets extracts for the rest.
 
 The overlay sets hosted production mode, invite signup, the public URLs and
 secure cookies. It overrides the example's paused-account deletion setting

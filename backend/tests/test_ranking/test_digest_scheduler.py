@@ -63,3 +63,25 @@ def test_is_digest_time_tolerates_invalid_timezone():
         assert isinstance(result, bool)
     except Exception as e:
         pytest.fail(f"_is_digest_time_for_user raised unexpectedly: {e}")
+
+
+@pytest.mark.parametrize("name", ["Asia/Calcutta", "Asia/Kolkata"])
+def test_digest_time_uses_old_and_new_timezone_names(name):
+    """Browsers report Asia/Calcutta; 10:00 there is 04:30 UTC, not 10:00 UTC."""
+    from datetime import UTC
+
+    from app.workers.tasks.build_digest import _is_digest_time_for_user
+
+    user = _make_user(tz=name, preferred_hour=10)
+    assert _is_digest_time_for_user(user, now=datetime(2027, 1, 2, 4, 30, tzinfo=UTC))
+    assert not _is_digest_time_for_user(user, now=datetime(2027, 1, 2, 10, 0, tzinfo=UTC))
+
+
+def test_unknown_timezone_is_logged_not_silent():
+    from app.utils import timezones
+
+    timezones.zone_for.cache_clear()
+    with patch.object(timezones.logger, "warning") as warning:
+        assert timezones.zone_for("Invalid/Timezone").key == "UTC"
+        assert timezones.zone_for(None).key == "UTC"
+    warning.assert_called_once()

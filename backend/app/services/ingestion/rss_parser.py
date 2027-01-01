@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, fields
 from datetime import UTC, datetime
 from urllib.parse import urljoin
 
@@ -87,6 +87,14 @@ class RawContentItem:
     rankable: bool = True
     origin: str = "followed"
     reading_time_minutes: int | None = None
+
+    def __post_init__(self) -> None:
+        # Postgres text cannot hold NUL. One bad page would otherwise abort
+        # the whole insert, and with it the rest of the run.
+        for field in fields(self):
+            value = getattr(self, field.name)
+            if isinstance(value, str) and "\x00" in value:
+                setattr(self, field.name, value.replace("\x00", ""))
 
 
 def _count_words(text: str) -> int:
