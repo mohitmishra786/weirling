@@ -39,7 +39,7 @@ async def test_onboarding_ai_calls_stop_at_the_allowance(
                 headers=headers,
             )
             assert resp.status_code == 200 and resp.json()["topics"]
-        packs = await client.get("/api/v1/sources/starter-packs?topics=databases", headers=headers)
+        packs = await client.get("/api/v1/sources/starter-packs?topics=Compilers", headers=headers)
         assert packs.status_code == 200
         assert any(p["suggested"] for p in packs.json())  # the built-in matching still works
     assert expand.await_count == 2
