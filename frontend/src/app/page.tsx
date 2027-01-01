@@ -20,7 +20,7 @@ export default function RootPage() {
   }, [router]);
 
   return <main className="min-h-screen bg-black text-white">
-    <div className="bg-cover bg-center" style={{ backgroundImage: "linear-gradient(115deg,#050505 20%,rgba(0,0,0,.62)),url(/landing/hero-1.webp)" }}>
+    <div className="landing-intro">
       <header className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-4 px-5 py-5">
         <Logo />
         <nav className="flex flex-wrap items-center gap-x-3 gap-y-2 text-sm sm:gap-5">
@@ -33,10 +33,12 @@ export default function RootPage() {
       <div className="mx-auto max-w-5xl px-5 pb-10 pt-6 sm:py-14">
         <h1 className="font-playfair text-5xl italic tracking-tight sm:text-7xl">Your feeds, in ten minutes.</h1>
         <p className="my-5 max-w-2xl text-lg text-stone-200">Choose how long to read. Weirling groups repeat coverage, explains each pick and keeps the rest in your feed.</p>
-        <div className="flex flex-wrap items-center gap-5">
+        <div className="flex flex-col items-start gap-5 sm:flex-row sm:items-center">
           <a href="#sample" className="rounded-full bg-[#b45309] px-5 py-3 font-medium">Try a sample edition</a>
-          <a href={access.href} className="underline">{access.label}</a>
-          {state?.invite_required && state.hosted && <a href="/register" className="underline">I have a code</a>}
+          <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
+            <a href={access.href} className="underline">{access.label}</a>
+            {state?.invite_required && state.hosted && <a href="/register" className="underline">I have a code</a>}
+          </div>
         </div>
       </div>
     </div>

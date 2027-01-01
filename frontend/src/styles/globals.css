@@ -790,3 +790,14 @@
 .prose-reader.prose-dark pre {
   background: #1c1917;
 }
+
+/* Keep the decorative photo off the mobile critical path. */
+.landing-intro {
+  background: radial-gradient(ellipse at right bottom, #241308, #050505 68%);
+}
+@media (min-width: 48rem) {
+  .landing-intro {
+    background: linear-gradient(115deg, #050505 20%, rgb(0 0 0 / 62%)),
+      url(/landing/hero-1.webp) center / cover;
+  }
+}
