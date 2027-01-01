@@ -78,7 +78,7 @@ async def _poll_hosts(targets, poll, concurrency=4) -> int:
     """One coroutine per slot, at most one active poll per hostname in this import."""
     from collections import deque
 
-    groups = {}
+    groups: dict[str | None, deque[tuple[type, uuid.UUID]]] = {}
     for model, key, url in targets:
         try:
             host = urlsplit(url or "").hostname
@@ -182,7 +182,9 @@ async def _ingest_all_feeds_async(user_id: uuid.UUID | None = None) -> dict:
         _enqueue_embeddings(new_ids)
         return len(new_ids)
 
-    targets = [(Feed, key, feed_url or url) for key, feed_url, url in feeds]
+    targets: list[tuple[type[Feed] | type[Source], uuid.UUID, str]] = [
+        (Feed, key, feed_url or url) for key, feed_url, url in feeds
+    ]
     targets.extend((Source, key, feed_url or url) for key, feed_url, url in newsletters)
     if user_id is None:
         # Preserve the scheduler's paid-first order and normal load.
