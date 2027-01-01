@@ -63,10 +63,12 @@ describe("Registration terms consent checkbox (#181)", () => {
 import { accessFor } from "../src/components/marketing/Access";
 it("never promises an open trial without an open hosted instance", () => {
   const closed = { mode: "closed", open: false, invite_required: false, hosted: true };
+  expect(accessFor(undefined).label).toBe("Create account");
   expect(accessFor(null).label).toBe("Check access");
   expect(accessFor(closed).href).toBe("/login");
   expect(accessFor({ ...closed, invite_required: true }).href).toBe("/waitlist");
-  expect(accessFor({ ...closed, open: true }).label).toBe("Start free trial");
+  expect(accessFor({ ...closed, open: true }).label).toBe("Start free");
+  expect(accessFor({ ...closed, mode: "open", full: true })).toEqual({ href: "/waitlist", label: "Join the waiting list" });
   expect(accessFor({ ...closed, first_account: true, open: true }).label).toBe("Set up Weirling");
 });
 it("does not show a signup form on registration check failure", async () => {
@@ -74,4 +76,12 @@ it("does not show a signup form on registration check failure", async () => {
   render(<RegisterPage />);
   expect(await screen.findByRole("alert")).toHaveTextContent("Retry");
   expect(screen.queryByLabelText("Email")).toBeNull();
+});
+
+it("offers the waiting list and a code field when the beta is full", async () => {
+  registrationMock.mockResolvedValueOnce({ mode: "open", open: false, full: true, invite_required: false, hosted: true });
+  render(<RegisterPage />);
+  expect(await screen.findByRole("link", { name: "Join the waiting list" })).toHaveAttribute("href", "/waitlist");
+  expect(screen.getByLabelText("Invite code")).toBeRequired();
+  expect(screen.queryByText(/No card needed/)).toBeNull();
 });

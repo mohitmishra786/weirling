@@ -52,6 +52,11 @@ async def ensure_llm_summaries(
         todo = todo[:limit]
     if not todo:
         return 0
+    if summarizer is None:
+        from app.services.llm import budget
+
+        if await budget.exhausted():
+            return 0  # nothing asked, so nothing counts against the reader's allowance
     gate = asyncio.Semaphore(CONCURRENCY)
     summarizer = summarizer or get_llm_summarizer()
 

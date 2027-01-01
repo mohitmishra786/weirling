@@ -5,7 +5,17 @@ x-app: &app
   environment:
     APP_ENV: production
     DEPLOYMENT_MODE: hosted
-    REGISTRATION_MODE: invite
+    # Free open beta: anyone can join until VPS_MAX_ACCOUNTS; an invite code
+    # still works after that. The home page repeats the feed and AI limits.
+    REGISTRATION_MODE: open
+    HOSTED_MAX_ACCOUNTS: ${VPS_MAX_ACCOUNTS:-50}
+    HOSTED_PLAN_QUOTAS: '{"trial": {"sources": 300, "creators": 50, "newsletters_per_day": 50, "newsletter_mb_per_day": 25, "llm_summaries_per_day": 60, "digest_builds_per_day": 6}}'
+    # All readers together. The price is above what Claude Haiku 5.5 and the
+    # fallbacks charge, so the real spend stays below the limit.
+    LLM_DAILY_BUDGET_USD: ${VPS_LLM_DAILY_BUDGET_USD:-2}
+    LLM_COST_PER_MILLION_TOKENS: "1"
+    # The tunnel is the only way in, and Cloudflare overwrites this header.
+    CLIENT_IP_HEADER: CF-Connecting-IP
     HOSTED_PAUSED_DELETE_DAYS: ${VPS_PAUSED_DELETE_DAYS:-0}
     DATABASE_URL: postgresql+asyncpg://readprism:${VPS_DB_PASSWORD:?Use a random hex password}@db:5432/readprism
     DATABASE_SYNC_URL: postgresql+psycopg2://readprism:${VPS_DB_PASSWORD}@db:5432/readprism

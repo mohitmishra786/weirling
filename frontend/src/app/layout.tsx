@@ -34,11 +34,10 @@ const mono = JetBrains_Mono({
 
 const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL || "https://weirling.com";
 
-// Positioning per audit 12-1: retire "Personalized Content Intelligence
-// Platform"; lead with the plain, provable value.
-const TAGLINE = "The reading app that ranks by how you actually read";
+// What people search for, in words they use, short enough for a search result.
+const TAGLINE = "RSS reader with a short daily digest";
 const DESCRIPTION =
-  "Weirling aggregates every source and creator you follow and orders your daily digest by personal relevance: a behavioral, explainable ranking engine that gets sharper the more you read. Open source and self-hostable.";
+  "Follow blogs, Substack, YouTube and research papers. Weirling turns them into one short daily digest, ranked by how you read. Free in beta, open source.";
 
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
@@ -60,18 +59,11 @@ export const metadata: Metadata = {
   manifest: "/manifest.json",
   appleWebApp: { capable: true, statusBarStyle: "default", title: "Weirling" },
   alternates: { canonical: "/" },
-  openGraph: {
-    type: "website",
-    siteName: "Weirling",
-    title: `Weirling: ${TAGLINE}`,
-    description: DESCRIPTION,
-    url: SITE_URL,
-  },
-  twitter: {
-    card: "summary_large_image",
-    title: `Weirling: ${TAGLINE}`,
-    description: DESCRIPTION,
-  },
+  // No title or description here: Next fills in each page's own, so a shared
+  // link to a guide isn't labelled as the home page. The picture is
+  // opengraph-image.tsx.
+  openGraph: { type: "website", siteName: "Weirling" },
+  twitter: { card: "summary_large_image" },
   icons: {
     // SVG for modern browsers; PNG/ICO because Safari (tab icon, pinned tabs)
     // and older browsers don't use SVG favicons and fall back to
@@ -86,16 +78,30 @@ export const metadata: Metadata = {
   },
 };
 
-// SoftwareApplication structured data for rich results / AI citation (11-7).
+// Tells search engines the site's name and logo, and what the app is (11-7).
 const STRUCTURED_DATA = {
   "@context": "https://schema.org",
-  "@type": "SoftwareApplication",
-  name: "Weirling",
-  applicationCategory: "News aggregator, RSS reader",
-  operatingSystem: "Web, self-hostable (Docker)",
-  description: DESCRIPTION,
-  offers: { "@type": "Offer", price: "0", priceCurrency: "USD" },
-  url: SITE_URL,
+  "@graph": [
+    { "@type": "WebSite", "@id": `${SITE_URL}/#site`, name: "Weirling", url: `${SITE_URL}/` },
+    {
+      "@type": "Organization",
+      "@id": `${SITE_URL}/#org`,
+      name: "Weirling",
+      url: `${SITE_URL}/`,
+      logo: `${SITE_URL}/icon-512.png`,
+      sameAs: ["https://github.com/mohitmishra786/weirling"],
+    },
+    {
+      "@type": "SoftwareApplication",
+      name: "Weirling",
+      applicationCategory: "UtilitiesApplication",
+      operatingSystem: "Web",
+      description: DESCRIPTION,
+      offers: { "@type": "Offer", price: "0", priceCurrency: "USD" },
+      url: `${SITE_URL}/`,
+      publisher: { "@id": `${SITE_URL}/#org` },
+    },
+  ],
 };
 
 export const viewport: Viewport = {

@@ -106,8 +106,10 @@ async def _record(ok: bool, reason: str = "", *, tokens: int = 0) -> None:
     counters behind /metrics (#170). Never the key."""
     try:
         from app.services.instance_health import record_llm_outcome
+        from app.services.llm import budget
         from app.services.metrics.prometheus import record_llm_usage
 
+        await budget.add(tokens)
         await record_llm_outcome(ok, reason)
         await record_llm_usage(ok, tokens)
     except Exception:  # never let telemetry break a completion

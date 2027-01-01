@@ -3,9 +3,11 @@ import type { Metadata } from "next";
 import { MarketingShell } from "../../components/marketing/MarketingShell";
 
 export const metadata: Metadata = {
-  title: "Hosted Weirling: early access",
-  description: "Check hosted availability or request an invitation to Weirling.",
+  title: "Get access",
+  description: "Join Weirling, or the waiting list when the beta is full.",
   alternates: { canonical: "/waitlist" },
+  // A short signpost that changes with availability; /register is the page to find.
+  robots: { index: false, follow: true },
 };
 
 export default function Waitlist() {

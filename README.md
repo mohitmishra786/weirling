@@ -81,7 +81,7 @@ backups and upgrades.
 ## Status
 
 Early beta, v0.3.x. Self-hosting works today; the hosted service at
-[weirling.com](https://weirling.com) is invite-only. Expect breaking changes
+[weirling.com](https://weirling.com) is free while in beta. Expect breaking changes
 between 0.x releases: every release's notes say what to do, and migrations
 run automatically ([upgrading](docs/UPGRADING.md)).
 

@@ -27,6 +27,7 @@ flowchart LR
 | Step | What happens | Setting |
 |---|---|---|
 | Sign up | Signups are capped per email domain per hour (20 times higher for large mail providers) | `SIGNUP_PER_DOMAIN_PER_HOUR` |
+| Beta is full | With open registration, sign-ups stop at a number of accounts. An invite code still works. A sign-up nobody confirms gives its place back after 7 days. | `HOSTED_MAX_ACCOUNTS` (0 = no limit) |
 | Confirm email | No email except the confirmation until the link is clicked. Digests are built but not emailed; newsletters are dropped. A magic-link sign-in also confirms. | |
 | Trial | No card needed. Emails when it starts, 5 days before it ends, and when it ends. | `BILLING_TRIAL_DAYS`, `TRIAL_ENDING_NOTICE_DAYS` |
 | Trial over, no plan | The account is **paused**: read-only, no feed updates, no digests, no AI summaries. Reading, export, subscribing and deleting still work. A reminder goes out 7 days before deletion; the account and its data are deleted 30 days after the pause began. Subscribing at any point ends the pause. A lapsed subscription pauses the same way. | `HOSTED_PAUSED_DELETE_DAYS` (0 = never), `HOSTED_DELETE_REMINDER_DAYS` |
@@ -40,7 +41,11 @@ flowchart LR
 | **Reader** | $6/month or $54/year | 500 | 200 | 100 (50 MB) | 6 |
 | **Pro** | $12/month or $108/year | 2,000 | 1,000 | 300 (150 MB) | 12 |
 
-There is no free hosted plan (D-18): the trial has everything in Pro, and an
+weirling.com is in a free beta: billing is off, so every account stays on the
+trial row and nothing expires. Its limits are lower than the trial defaults
+(300 feeds, 60 AI summaries a day) and live in `compose.vps.yml`.
+
+Once billing is on, there is no free hosted plan (D-18): the trial has everything in Pro, and an
 account with no plan after it is paused (see above).
 
 ### Pro-only features

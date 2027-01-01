@@ -8,6 +8,8 @@ user out of login — since rate limiting is a mitigation, not the auth gate.
 
 from __future__ import annotations
 
+import ipaddress
+
 from fastapi import HTTPException, Request, status
 
 from app.config import get_settings
@@ -19,11 +21,26 @@ settings = get_settings()
 
 
 def _client_ip(request: Request) -> str:
-    """Best-effort client IP, honouring a single proxy's X-Forwarded-For."""
+    """The visitor's address: CLIENT_IP_HEADER when set, otherwise best effort
+    from a single proxy's X-Forwarded-For."""
+    peer = request.client.host if request.client else "unknown"
+    if settings.client_ip_header:
+        return _network(request.headers.get(settings.client_ip_header) or peer)
     forwarded = request.headers.get("x-forwarded-for")
     if forwarded:
         return forwarded.split(",")[0].strip()
-    return request.client.host if request.client else "unknown"
+    return peer
+
+
+def _network(address: str) -> str:
+    """IPv6 by its /64: one connection usually has the whole block to pick from."""
+    try:
+        ip = ipaddress.ip_address(address.strip())
+    except ValueError:
+        return address.strip()
+    if ip.version == 6:
+        return str(ipaddress.ip_network((ip, 64), strict=False))
+    return str(ip)
 
 
 class RateLimiter:

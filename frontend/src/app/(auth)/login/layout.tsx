@@ -1,7 +1,8 @@
 import type { Metadata } from "next";
 
 export const metadata: Metadata = {
-  title: "Sign in to Weirling",
+  title: "Sign in",
+  description: "Sign in to read today's digest.",
   alternates: { canonical: "/login" },
 };
 

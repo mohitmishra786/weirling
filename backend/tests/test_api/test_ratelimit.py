@@ -57,3 +57,61 @@ async def test_register_is_rate_limited(client: AsyncClient, monkeypatch):
 
     assert 429 in statuses, statuses
     assert statuses[:3] == [201, 201, 201]
+
+
+@pytest.mark.asyncio
+async def test_a_faked_forwarded_address_does_not_reset_the_limit(client: AsyncClient, monkeypatch):
+    """With CLIENT_IP_HEADER set, only the proxy's header picks the counter."""
+    from app.api import auth
+    from app.main import app
+
+    limiter = ratelimit.RateLimiter(
+        max_requests=2, window_seconds=60, scope=f"login-{uuid.uuid4().hex}"
+    )
+    monkeypatch.setattr(ratelimit.settings, "rate_limit_enabled", True)
+    monkeypatch.setattr(ratelimit.settings, "client_ip_header", "CF-Connecting-IP")
+    app.dependency_overrides[auth.login_rate_limit] = limiter
+
+    async def attempt(n: int, real: str) -> int:
+        resp = await client.post(
+            "/api/v1/auth/login",
+            json={"email": "ghost@example.com", "password": "whatever"},
+            headers={"X-Forwarded-For": f"203.0.113.{n}", "CF-Connecting-IP": real},
+        )
+        return resp.status_code
+
+    try:
+        assert [await attempt(n, "198.51.100.7") for n in range(4)] == [401, 401, 429, 429]
+        assert await attempt(9, "198.51.100.8") == 401  # someone else is unaffected
+        # One IPv6 connection can use any address in its /64.
+        assert [await attempt(n, f"2001:db8:0:1::{n + 1}") for n in range(3)] == [401, 401, 429]
+        assert await attempt(9, "2001:db8:0:2::1") == 401
+    finally:
+        app.dependency_overrides.pop(auth.login_rate_limit, None)
+
+
+@pytest.mark.asyncio
+async def test_signups_have_a_daily_limit_per_address(client: AsyncClient, monkeypatch):
+    from app.api import auth
+    from app.main import app
+
+    monkeypatch.setattr(ratelimit.settings, "rate_limit_enabled", True)
+    daily = ratelimit.RateLimiter(
+        max_requests=1, window_seconds=86400, scope=f"day-{uuid.uuid4().hex}"
+    )
+    app.dependency_overrides[auth.register_rate_limit] = lambda: None
+    app.dependency_overrides[auth.register_daily_limit] = daily
+    try:
+        statuses = [
+            (
+                await client.post(
+                    "/api/v1/auth/register",
+                    json={"email": f"d_{uuid.uuid4().hex}@example.com", "password": "TestPass123!"},
+                )
+            ).status_code
+            for _ in range(2)
+        ]
+    finally:
+        app.dependency_overrides.pop(auth.register_rate_limit, None)
+        app.dependency_overrides.pop(auth.register_daily_limit, None)
+    assert statuses == [201, 429]

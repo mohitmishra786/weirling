@@ -14,6 +14,7 @@ from dataclasses import dataclass
 from typing import Any, Protocol
 
 from app.config import get_settings
+from app.services.llm import budget
 from app.utils.logging import get_logger
 
 logger = get_logger(__name__)
@@ -58,8 +59,11 @@ class ProviderChain:
         return next((link.client.api_key for link in self.links if link.client.api_key), "")
 
     async def complete(self, *, model: str, **kwargs: Any) -> str | None:
+        if await budget.exhausted():
+            return None
         for i, link in enumerate(self.links):
-            text = await link.client.complete(model=link.model or model, **kwargs)
+            with budget.metered():
+                text = await link.client.complete(model=link.model or model, **kwargs)
             if text is not None:
                 if i:
                     logger.info("LLM call answered by fallback %s", link.name)
@@ -67,8 +71,11 @@ class ProviderChain:
         return None
 
     async def complete_json(self, *, model: str, **kwargs: Any) -> dict[str, Any] | None:
+        if await budget.exhausted():
+            return None
         for i, link in enumerate(self.links):
-            data = await link.client.complete_json(model=link.model or model, **kwargs)
+            with budget.metered():
+                data = await link.client.complete_json(model=link.model or model, **kwargs)
             if data is not None:
                 if i:
                     logger.info("LLM call answered by fallback %s", link.name)

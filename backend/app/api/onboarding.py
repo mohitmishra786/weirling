@@ -30,13 +30,15 @@ async def expand_interests(
     """CS-01 step 1: the topics in the reader's text, and related `suggestions`
     they can add. Only their own words are preselected; the flow works the same
     without an LLM."""
+    from app.services import entitlements
     from app.services.cold_start.onboarding import _fallback_topic_extract
     from app.services.cold_start.taxonomy import suggested_topics
     from app.services.summarization.groq_client import LLMSummarizer
 
     ideas: list[str] = []
     try:
-        ideas = await LLMSummarizer().expand_interests(body.interest_text)
+        if await entitlements.take(current_user, entitlements.LLM_SUMMARIES):
+            ideas = await LLMSummarizer().expand_interests(body.interest_text)
     except Exception as e:
         logger.info(f"Interest expansion fell back to keywords: {e}")
     topics = _fallback_topic_extract(body.interest_text)

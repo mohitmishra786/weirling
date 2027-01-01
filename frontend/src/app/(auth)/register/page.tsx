@@ -49,11 +49,14 @@ export default function RegisterPage() {
               ? "Create the owner account for this instance"
               : "Create your account"}
           </h1>
+          {registration?.hosted && registration.open && !registration.first_account && (
+            <p className="mt-1 text-sm text-stone-600 dark:text-stone-300">Free while in beta. No card needed.</p>
+          )}
         </div>
 
         {registration === undefined ? <p role="status">Checking access…</p> :
           registration === null ? <p role="alert">Could not check registration. <button className="underline" onClick={() => location.reload()}>Retry</button></p> :
-          registration.demo_mode || (!registration.open && !registration.invite_required) ? (
+          registration.demo_mode || (!registration.open && !registration.invite_required && !registration.full) ? (
           <div className="card space-y-3 p-6 text-sm text-stone-600 dark:text-stone-300">
             <p>Registration is closed on this instance.</p>
             <p>
@@ -66,6 +69,7 @@ export default function RegisterPage() {
           </div>
         ) : (
         <form onSubmit={handleSubmit} className="card space-y-4 p-6">
+          {registration.full && <p className="text-sm">Every place in the free beta is taken right now. <a className="underline" href="/waitlist">Join the waiting list</a>, or use an invite code below.</p>}
           {registration.invite_required && <p className="text-sm">Invitation required. {registration.hosted ? <a className="underline" href="/waitlist">Request an invite</a> : "Ask your instance owner for a code."}</p>}
           <div>
             <label htmlFor="reg-display-name" className="mb-1.5 block text-sm font-medium text-stone-700 dark:text-stone-200">
@@ -108,7 +112,7 @@ export default function RegisterPage() {
               className="input"
             />
           </div>
-          {registration?.invite_required && (
+          {(registration.invite_required || registration.full) && (
             <div>
               <label htmlFor="reg-invite" className="mb-1.5 block text-sm font-medium text-stone-700 dark:text-stone-200">
                 Invite code

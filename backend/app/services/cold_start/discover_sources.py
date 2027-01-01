@@ -83,7 +83,7 @@ async def refresh_suggestions(user: User, session: AsyncSession) -> int:
     # old pack-id word match let "design" in "system design" pull in UI design.
     by_id = {pack.id: pack for pack in list_starter_packs()}
     if top_topics:
-        chosen = [by_id[i] for i in await suggest_packs(top_topics) if i in by_id]
+        chosen = [by_id[i] for i in await suggest_packs(top_topics, user=user) if i in by_id]
     else:
         chosen = list(by_id.values())
     for pack in chosen:
