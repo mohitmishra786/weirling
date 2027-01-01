@@ -89,3 +89,21 @@ whitespace and method. Count eligible requests and fallbacks in worker logs.
 Enable with value 1 on a test worker only after checking actual citation share,
 peak memory under concurrent load, nested references, attribution, code, tables
 and multilingual output. Revert by unsetting the flag and restarting that worker.
+
+## Blind review of factual support
+
+Run `python scripts/blind_summaries.py /path/to/new-private-directory`.
+Give each reviewer only their own CSV. The two sheets swap A and B for every
+story. Keep the key hidden until both sets of scores and adjudications are
+recorded. The bundled public set has 41 complete pairs. Keep the nine missing
+completions in the reliability count. They have no preference score. To add
+authorized newsletter and multilingual fixtures, pass a local JSONL file of
+the same shape with `--source`. Keep private source material out of Git.
+
+Check each summary against the source. Mark each field yes, no or unclear for
+factual support, preserved numbers and units, preserved uncertainty, new
+information beyond the title and usefulness in choosing whether to read.
+Enter A, B, tie or neither, with the supporting passage. Flag consequential
+errors immediately. Realign by story and model using the key, record reviewer
+agreement before resolving differences and preserve unresolved ties. Pause
+rollout on an invented recommendation or disclosure of private content.
