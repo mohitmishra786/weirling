@@ -124,7 +124,7 @@ export function ImportPanel({ onImported }: { onImported?: (feeds: number, saved
       {duplicates > 0 && <p className="mt-2 text-sm" role="status">{duplicates} duplicate feeds skipped.</p>}
       {failed.map((f) => (
         <p key={f} role="alert" className="mt-1 text-sm text-red-600 dark:text-red-300">
-          {f} · Choose the file again to retry.
+          <span>{f}</span> · Choose the file again to retry.
         </p>
       ))}
       {errors.length > 0 && (
