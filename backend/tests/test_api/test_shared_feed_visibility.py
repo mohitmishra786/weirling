@@ -195,6 +195,7 @@ async def test_items_per_week_and_search_cover_shared_items(client: AsyncClient,
     listed = await client.get("/api/v1/sources", headers=headers)
     assert listed.status_code == 200
     assert listed.json()[0]["items_per_week"] == 1
+    assert listed.json()[0]["latest_article_at"]
 
     found = await client.get("/api/v1/search", params={"q": "zeppelin"}, headers=headers)
     assert found.status_code == 200

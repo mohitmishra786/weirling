@@ -203,6 +203,14 @@ async def record_interaction(
         await session.flush()
 
     await product_metrics.track_interaction(session, before, interaction)
+    if body.digest_id and body.explicit_rating in (-1, 1):
+        await product_metrics.edition_rating(
+            session,
+            current_user.id,
+            body.digest_id,
+            body.content_item_id,
+            body.explicit_rating == 1,
+        )
 
     # A bare outbound click carries no reading signal: without completion or
     # time it would be learned as a bounce. Wait for the return answer (#157).

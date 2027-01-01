@@ -667,6 +667,7 @@ async def logout(request: Request, response: Response, body: TokenRefresh | None
 @router.get("/registration")
 async def registration_state(session: AsyncSession = Depends(get_db)) -> dict:
     """What the sign-up page should offer (#153)."""
+    from app.services.newsletter_address import inbound_configured
     from app.services.registration import can_register, effective_mode
 
     mode = effective_mode()
@@ -677,6 +678,7 @@ async def registration_state(session: AsyncSession = Depends(get_db)) -> dict:
     res: dict[str, Any] = {
         "mode": mode,
         "open": allowed and not s.demo_mode,
+        "newsletter_configured": inbound_configured(),
         "invite_required": mode == "invite" and not allowed,
         # No accounts yet: the next sign-up becomes the instance owner (#220).
         "first_account": not await has_users(session),

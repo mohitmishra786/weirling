@@ -48,9 +48,21 @@ async def _register(client: AsyncClient) -> tuple[dict, uuid.UUID]:
 async def _simulate_embedding(user_id: uuid.UUID) -> None:
     """Stand-in for the embed worker: give every item an embedding and topics."""
     async with TestingSessionLocal() as s:
-        items = list((await s.execute(select(ContentItem))).scalars())
+        from app.models.interest_graph import InterestNode
+
+        # Use the same synthetic basis for interests and stories. Real model
+        # vectors (especially sparse lexical hashes) have no meaningful
+        # relationship to the axes used by this fake embed worker.
+        await s.execute(
+            update(InterestNode)
+            .where(InterestNode.user_id == user_id)
+            .values(topic_embedding=_vec(0))
+        )
+        items = list((await s.execute(select(ContentItem).order_by(ContentItem.url))).scalars())
         for i, item in enumerate(items):
-            item.embedding = _vec(i)
+            vector = _vec(i + 1)
+            vector[0] = 0.7 if i % 3 else 0.05
+            item.embedding = vector
             item.topic_clusters = [f"topic-{i % 4}"]
             item.summary_brief = f"Summary {i}"
         await s.commit()
@@ -245,3 +257,22 @@ async def test_status_ignores_other_users_private_items(db_session):
 
     status = await first_digest_flow.first_digest_status(db_session, me.id)
     assert status["items"] == 0
+    assert status["preview"] is None
+    mine.last_fetched_at = datetime.now(UTC)
+    db_session.add(
+        ContentItem(
+            source_id=mine.id,
+            url=f"{feed}/mine",
+            title="Mine",
+            reading_time_minutes=3,
+            embedding=[1.0] * 384,
+            fetched_at=datetime.now(UTC),
+        )
+    )
+    await db_session.flush()
+    status = await first_digest_flow.first_digest_status(db_session, me.id)
+    assert status["preview"]["title"] == "Mine"
+    assert status["preview"]["minutes"] == 3
+    assert status["preview"]["host"] == "shared-status.example.com"
+    assert status["preview"]["original_only"] is True
+    assert status["ready"]

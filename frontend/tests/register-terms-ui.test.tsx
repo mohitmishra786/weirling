@@ -59,3 +59,19 @@ describe("Registration terms consent checkbox (#181)", () => {
     ).toBeNull();
   });
 });
+
+import { accessFor } from "../src/components/marketing/Access";
+it("never promises an open trial without an open hosted instance", () => {
+  const closed = { mode: "closed", open: false, invite_required: false, hosted: true };
+  expect(accessFor(null).label).toBe("Check access");
+  expect(accessFor(closed).href).toBe("/login");
+  expect(accessFor({ ...closed, invite_required: true }).href).toBe("/waitlist");
+  expect(accessFor({ ...closed, open: true }).label).toBe("Start free trial");
+  expect(accessFor({ ...closed, first_account: true, open: true }).label).toBe("Set up Weirling");
+});
+it("does not show a signup form on registration check failure", async () => {
+  registrationMock.mockRejectedValueOnce(new Error("Offline"));
+  render(<RegisterPage />);
+  expect(await screen.findByRole("alert")).toHaveTextContent("Retry");
+  expect(screen.queryByLabelText("Email")).toBeNull();
+});

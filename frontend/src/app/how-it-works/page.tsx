@@ -1,10 +1,10 @@
+import { AccessLink } from "../../components/marketing/Access";
 import type { Metadata } from "next";
 import { MarketingShell } from "../../components/marketing/MarketingShell";
 
 export const metadata: Metadata = {
-  title: "How Weirling ranks your reading: 8 signals + per-user gradient descent",
-  description:
-    "A transparent look at Weirling's ranking engine: eight behavioral signals, per-user learned weights via gradient descent, and a decaying interest graph with transitive relevance.",
+  title: "How a timed Weirling digest works",
+  description: "See what fits in ten minutes, how related stories are grouped and how to find an article that didn’t make the cut.",
   alternates: { canonical: "/how-it-works" },
 };
 
@@ -13,14 +13,19 @@ export default function HowItWorks() {
     <MarketingShell>
       <article className="prose-reader">
         <h1 className="font-playfair text-3xl font-bold">
-          How Weirling ranks your reading
+          What fits in ten minutes?
         </h1>
-        <p className="mt-4 text-lg text-stone-600 dark:text-stone-300">
-          Relevance is a relationship between content, a specific person, and
-          time, not a property of content alone. Weirling computes a{" "}
-          <strong>Personalized Relevance Score (PRS)</strong> per item, per user,
-          from eight signals, then learns how to weight them from how you actually
-          read.
+        <p className="mt-4 text-lg">
+          Imagine four reports. Two describe the same change, so they share a card.
+          The three stories take four, six and twelve minutes to read. You can finish
+          the first two in ten minutes. The longer story is still in your feed.
+          Open “What did I miss?” to find it, or expand the grouped story for the other source.
+        </p>
+        <p className="my-5"><a className="underline" href="/sample">Try a sample with your own time limit</a></p>
+        <h2>How the order changes</h2>
+        <p>When you finish an article and mark it helpful, those signals can increase the weight
+          of similar stories in later editions. “Not today” just hides a card for this visit.
+          Weirling combines eight signals into a personalized relevance score for each candidate.
         </p>
 
         <h2 className="mt-8 font-playfair text-2xl font-semibold">The eight signals</h2>
@@ -91,9 +96,7 @@ export default function HowItWorks() {
           failing.
         </p>
         <p className="mt-6">
-          <a href="/register" className="text-prism-700 underline dark:text-prism-300">
-            Try it →
-          </a>
+          <AccessLink className="text-prism-700 underline dark:text-prism-300" />
         </p>
       </article>
     </MarketingShell>

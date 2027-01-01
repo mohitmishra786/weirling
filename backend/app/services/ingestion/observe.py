@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 from collections import Counter
+from contextlib import contextmanager
 from datetime import datetime
+from time import perf_counter
 
 from app.utils.logging import get_logger, sanitize_log
 
@@ -56,3 +58,13 @@ def _percentile(values: list[float], fraction: float) -> float | None:
     ordered = sorted(values)
     index = min(len(ordered) - 1, int(round((len(ordered) - 1) * fraction)))
     return round(ordered[index], 3)
+
+
+@contextmanager
+def timed_stage(stage: str):
+    """Stage duration only. Keep URLs, titles and credentials out of measurements."""
+    started = perf_counter()
+    try:
+        yield
+    finally:
+        logger.info("pipeline stage=%s elapsed_ms=%.2f", stage, (perf_counter() - started) * 1000)

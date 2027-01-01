@@ -1,5 +1,6 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useRegistration } from "../../../components/marketing/Access";
+import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { api } from "../../../lib/api";
 import { Logo } from "../../../components/ui/Logo";
@@ -14,17 +15,7 @@ export default function RegisterPage() {
   const [inviteCode, setInviteCode] = useState("");
   const [acceptTerms, setAcceptTerms] = useState(false);
   // What this instance allows (#153): closed instances accept only their owner.
-  const [registration, setRegistration] = useState<{
-    mode: string;
-    open: boolean;
-    invite_required: boolean;
-    first_account?: boolean;
-    hosted?: boolean;
-  } | null>(null);
-
-  useEffect(() => {
-    api.auth.registration().then(setRegistration).catch(() => setRegistration(null));
-  }, []);
+  const registration = useRegistration();
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -53,14 +44,16 @@ export default function RegisterPage() {
       <div className="w-full max-w-sm">
         <div className="mb-8 text-center">
           <Logo size="lg" />
-          <p className="mt-2 text-sm text-stone-500 dark:text-stone-400">
+          <h1 className="mt-2 text-sm text-stone-500 dark:text-stone-400">
             {registration?.first_account
               ? "Create the owner account for this instance"
               : "Create your account"}
-          </p>
+          </h1>
         </div>
 
-        {registration && !registration.open && !registration.invite_required ? (
+        {registration === undefined ? <p role="status">Checking access…</p> :
+          registration === null ? <p role="alert">Could not check registration. <button className="underline" onClick={() => location.reload()}>Retry</button></p> :
+          registration.demo_mode || (!registration.open && !registration.invite_required) ? (
           <div className="card space-y-3 p-6 text-sm text-stone-600 dark:text-stone-300">
             <p>Registration is closed on this instance.</p>
             <p>
@@ -73,6 +66,7 @@ export default function RegisterPage() {
           </div>
         ) : (
         <form onSubmit={handleSubmit} className="card space-y-4 p-6">
+          {registration.invite_required && <p className="text-sm">Invitation required. {registration.hosted ? <a className="underline" href="/waitlist">Request an invite</a> : "Ask your instance owner for a code."}</p>}
           <div>
             <label htmlFor="reg-display-name" className="mb-1.5 block text-sm font-medium text-stone-700 dark:text-stone-200">
               Display name <span className="text-stone-400">(optional)</span>

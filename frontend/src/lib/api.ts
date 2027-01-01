@@ -115,6 +115,10 @@ async function ensureCsrf(method: string | undefined): Promise<void> {
   }
 }
 
+export class ApiError extends Error {
+  constructor(public status: number, message: string) { super(message); }
+}
+
 async function request<T>(
   path: string,
   options: RequestInit = {},
@@ -140,12 +144,12 @@ async function request<T>(
       window.location.href = '/login';
     }
     const body = await res.json().catch(() => ({}));
-    throw new Error(body.detail || 'Unauthorized');
+    throw new ApiError(res.status, body.detail || 'Unauthorized');
   }
 
   if (!res.ok) {
     const body = await res.json().catch(() => ({}));
-    throw new Error(body.detail || `HTTP ${res.status}`);
+    throw new ApiError(res.status, body.detail || `HTTP ${res.status}`);
   }
 
   if (res.status === 204) return undefined as T;
@@ -249,6 +253,7 @@ export const api = {
         mode: string;
         open: boolean;
         invite_required: boolean;
+        newsletter_configured?: boolean;
         first_account?: boolean;
         hosted?: boolean;
         demo_mode?: boolean;
@@ -420,6 +425,8 @@ export const api = {
   },
 
   digest: {
+    expose: (id: string, content_ids: string[]) =>
+      request<void>(`/digest/${id}/exposure`, { method: "POST", body: JSON.stringify({ content_ids }) }),
     latest: () => request<Digest>('/digest/latest'),
     /** Your digest vs newest-first over the last 7 days (#237). */
     vsNewest: () =>
@@ -475,6 +482,7 @@ export const api = {
         `/feedback/interaction/${contentItemId}`
       ),
     interaction: (data: {
+      digest_id?: string;
       content_item_id: string;
       read_completion_pct?: number;
       time_on_page_seconds?: number;
@@ -510,7 +518,7 @@ export const api = {
 
   preferences: {
     get: () => request<User>('/preferences'),
-    update: (data: Partial<User>) =>
+    update: (data: Partial<User> & { send_time_auto?: boolean }) =>
       request<User>('/preferences', {
         method: 'PUT',
         body: JSON.stringify(data),
@@ -613,6 +621,8 @@ export interface CalibrationItem {
 }
 
 export interface FirstDigestStatus {
+  failed?: number;
+  preview?: { id: string; title: string; minutes?: number | null; host?: string | null; original_only?: boolean } | null;
   sources_total: number;
   sources_fetched: number;
   items: number;

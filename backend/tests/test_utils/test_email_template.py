@@ -213,3 +213,30 @@ def test_send_script_mails_the_reference_snapshot(monkeypatch):
     assert asyncio.run(module.main(["a@example.com"])) == 0
     assert sent[0]["html_body"] == SNAPSHOT.read_text()
     assert asyncio.run(module.main(["bounce@example.com"])) == 1
+
+
+def test_large_localized_email_keeps_footer_and_order():
+    from app.services.digest.delivery import HTML_LIMIT, _render_edition
+
+    data = context()
+    for key in ("lead_title", "sections", "item_count"):
+        data.pop(key)
+    data["digest_url"] += "?id=original"
+    rows = [
+        _row(n, _content(f"Pick {n} " + "資料 & العربية" * 40, brief="📝 <>" * 500))
+        for n in range(30)
+    ]
+    for row in rows:
+        row["open_url"] += "?token=" + "x" * 300
+    for timed in (True, False):
+        html, shown, omitted = _render_edition(
+            _get_jinja_env().get_template("digest_email.html"), {"lead": rows}, timed=timed, **data
+        )
+        print(timed, len(html.encode()), omitted)
+        assert len(html.encode()) <= HTML_LIMIT
+        assert omitted == 30 - len(shown["lead"]) > 0
+        assert [r["open_url"] for r in shown["lead"]] == [r["open_url"] for r in rows[:-omitted]]
+        for key in ("preferences_url", "unsubscribe_url", "physical_address", "digest_url"):
+            assert data[key] in html
+        if timed:
+            assert omitted == 27 and rows[1]["up_url"] not in html

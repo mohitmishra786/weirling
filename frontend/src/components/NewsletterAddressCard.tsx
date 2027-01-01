@@ -15,10 +15,20 @@ export function NewsletterAddressCard() {
   const [info, setInfo] = useState<{ address: string; inbound_configured: boolean; email_verified: boolean } | null>(null);
   const [copied, setCopied] = useState(false);
   const [test, setTest] = useState<"idle" | "sending" | "waiting" | "received" | "timeout" | "error">("idle");
+  const [lastArrival, setLastArrival] = useState("");
   const [detail, setDetail] = useState("");
 
   useEffect(() => {
-    api.newsletter.address().then(setInfo).catch(() => {});
+    let active = true;
+    api.newsletter.address().then(async data => {
+      if (!active) return;
+      setInfo(data);
+      if (data.email_verified && data.inbound_configured) {
+        const last = await api.newsletter.testStatus();
+        if (active && last?.received_at) setLastArrival(last.received_at);
+      }
+    }).catch(() => {});
+    return () => { active = false; };
   }, []);
 
   if (!info) return null;
@@ -45,6 +55,7 @@ export function NewsletterAddressCard() {
       await new Promise((r) => setTimeout(r, POLL_MS));
       const s = await api.newsletter.testStatus().catch(() => null);
       if (s?.status === "received" && s.sent_at && s.received_at) {
+        setLastArrival(s.received_at);
         setTest("received");
         setDetail(`Arrived in ${elapsedSeconds(s.sent_at, s.received_at)} s.`);
         return;
@@ -69,8 +80,8 @@ export function NewsletterAddressCard() {
         <summary>Forward automatically from Gmail or Outlook</summary>
         <ul className="mt-1 list-disc space-y-1 pl-5">
           <li>
-            Gmail: Settings → Forwarding and POP/IMAP → Add a forwarding address, then create a
-            filter (e.g. from:substack.com) with &ldquo;Forward it to&rdquo; this address.
+            Gmail: Settings → Forwarding and POP/IMAP → Add a forwarding address, then confirm the destination. Create a
+            filter for just one newsletter sender with &ldquo;Forward it to&rdquo; this address.
           </li>
           <li>
             Outlook: Settings → Mail → Rules → Add new rule, condition &ldquo;From&rdquo; the
@@ -78,6 +89,7 @@ export function NewsletterAddressCard() {
           </li>
         </ul>
       </details>
+      {lastArrival && test === "idle" && <p className="mt-3">Last test received {new Date(lastArrival).toLocaleString()}</p>}
       {!info.email_verified && (
         <p className="mt-2 text-amber-700 dark:text-amber-300">Confirm your email before forwarding newsletters. Messages sent before confirmation are discarded.</p>
       )}
@@ -85,7 +97,7 @@ export function NewsletterAddressCard() {
         <div className="mt-3 flex items-center gap-2">
           <button
             type="button"
-            disabled={test === "sending" || test === "waiting"}
+            disabled={!info.email_verified || test === "sending" || test === "waiting"}
             onClick={sendTest}
             className="rounded border border-stone-300 px-3 py-1 disabled:opacity-50 dark:border-white/20"
           >

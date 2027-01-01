@@ -7,11 +7,11 @@
 // static strings.
 export const SIGNAL_LABELS: Record<string, string> = {
   semantic: "matches your interests",
-  reading_depth: "matches your reading depth",
-  suggestion: "similar to content you discovered",
+  reading_depth: "matches your reading depth preference",
+  suggestion: "similar to content you've discovered",
   explicit_feedback: "aligns with your ratings",
-  source_trust: "from a trusted source",
+  source_trust: "from a highly trusted source",
   content_quality: "high quality content",
   temporal_context: "matches your current focus",
-  novelty: "expands your reading",
+  novelty: "expands your usual reading",
 };

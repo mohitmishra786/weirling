@@ -8,7 +8,13 @@ export default function sitemap(): MetadataRoute.Sitemap {
   const routes = [
     "",
     "/how-it-works",
+    "/sample",
     "/waitlist",
+    "/vs",
+    "/vs/scour",
+    "/guides/feedly",
+    "/guides/newsletters",
+    "/contact",
     "/vs/feedly",
     "/vs/inoreader",
     "/vs/newsblur",

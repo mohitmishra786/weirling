@@ -213,3 +213,11 @@ async def test_unknown_action_is_rejected_before_verification(
 
     resp = await client.get(url)
     assert resp.status_code == 400
+
+
+def test_email_link_retains_originating_edition():
+    uid, item, edition = uuid.uuid4(), uuid.uuid4(), uuid.uuid4()
+    url = action_url(uid, item, "open", edition=edition)
+    params = dict(part.split("=", 1) for part in url.split("?")[1].split("&"))
+    assert params["edition"] == str(edition)
+    assert verify_action(uid, item, "open", int(params["exp"]), params["sig"], edition=edition)

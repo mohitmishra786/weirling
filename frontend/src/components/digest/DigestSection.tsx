@@ -53,6 +53,10 @@ export function DigestSection({ name, items }: DigestSectionProps) {
             item.content && (
               <ContentCard
                 key={item.id}
+                originalOnly={item.original_only}
+                initialSaved={item.saved}
+                initialRating={item.explicit_rating}
+                digestId={item.digest_id}
                 content={item.content}
                 prsScore={item.prs_score}
                 signalBreakdown={item.signal_breakdown}

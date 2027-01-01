@@ -47,6 +47,7 @@ class Digest(Base):
     )
     delivered_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     delivery_method: Mapped[str] = mapped_column(String, default="in_app")
+    coverage: Mapped[dict | None] = mapped_column(JSONB, nullable=True)
     section_counts: Mapped[dict] = mapped_column(JSONB, default=dict)
     opened: Mapped[bool] = mapped_column(Boolean, default=False)
     total_items: Mapped[int] = mapped_column(Integer, default=0)

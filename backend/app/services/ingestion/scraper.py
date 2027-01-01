@@ -7,6 +7,7 @@ from urllib.parse import urlparse
 import httpx
 
 from app.config import get_settings
+from app.services.ingestion.observe import timed_stage
 from app.services.ingestion.rss_parser import RawContentItem
 from app.utils.logging import get_logger
 from app.utils.ssrf import UnsafeURLError, safe_fetch, validate_public_url
@@ -311,7 +312,8 @@ async def scrape_page(url: str) -> RawContentItem | None:
     from app.services.ingestion.metadata import extract_metadata
 
     rendered = None
-    extracted = extract_html(html_content, url)
+    with timed_stage("extract"):
+        extracted = extract_html(html_content, url)
     if (
         extracted.method == "failed"
         and looks_js_only(html_content)
@@ -321,7 +323,8 @@ async def scrape_page(url: str) -> RawContentItem | None:
         if rendered_html:
             rendered = rendered_html
             title = rendered_title or title
-            extracted = extract_html(html_content, url, rendered_html=rendered)
+            with timed_stage("extract"):
+                extracted = extract_html(html_content, url, rendered_html=rendered)
     canonical = canonical_from_html(rendered or html_content, url)
     meta = extract_metadata(
         rendered or html_content,

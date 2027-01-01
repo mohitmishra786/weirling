@@ -40,11 +40,15 @@ export function ImportPanel({ onImported }: { onImported?: (feeds: number, saved
   const [busy, setBusy] = useState(false);
   const [progress, setProgress] = useState("");
   const [dragging, setDragging] = useState(false);
+  const [duplicates, setDuplicates] = useState(0);
   const [totals, setTotals] = useState({ feeds: 0, saved: 0 });
   const [errors, setErrors] = useState<{ file: string; url: string; error: string }[]>([]);
   const [failed, setFailed] = useState<string[]>([]);
 
   const handle = async (files: FileList | File[]) => {
+    if (busy) return;
+    setFailed([]);
+    setErrors([]);
     setBusy(true);
     let feeds = 0;
     let saved = 0;
@@ -54,6 +58,7 @@ export function ImportPanel({ onImported }: { onImported?: (feeds: number, saved
         const result: ImportResult =
           kind === "feeds" ? await api.sources.importFeeds(file) : await api.sources.importSaved(file);
         if (kind === "feeds") {
+          setDuplicates(n => n + (result.skipped ?? 0));
           // Large files import in the background; follow the job (#202).
           feeds += result.queued && result.job_id ? await waitForJob(result.job_id, setProgress) : result.created;
         } else {
@@ -99,13 +104,13 @@ export function ImportPanel({ onImported }: { onImported?: (feeds: number, saved
           accept=".opml,.xml,.html,.htm,.csv"
           className="sr-only"
           disabled={busy}
-          onChange={(e) => e.target.files && void handle(e.target.files)}
+          onChange={(e) => { void handle(Array.from(e.target.files ?? [])); e.target.value = ""; }}
         />
       </label>
       <details className="mt-2 text-xs text-stone-500 dark:text-stone-400">
         <summary>How to export</summary>
         <ul className="mt-1 list-disc space-y-1 pl-5">
-          <li>Feedly: Settings → Organize Sources → Export OPML.</li>
+          <li>Feedly on the web · <a className="underline" target="_blank" rel="noopener noreferrer" href="https://feedly.com/i/opml">Export OPML</a>.</li>
           <li>Inoreader: Preferences → Import/Export → Export as OPML.</li>
           <li>Pocket: the ril_export.html file from your Pocket data export.</li>
           <li>Instapaper, Raindrop, Readwise: their CSV export, or any CSV with url,title,tags columns.</li>
@@ -116,9 +121,10 @@ export function ImportPanel({ onImported }: { onImported?: (feeds: number, saved
           {summarize(totals.feeds, totals.saved)}
         </p>
       )}
+      {duplicates > 0 && <p className="mt-2 text-sm" role="status">{duplicates} duplicate feeds skipped.</p>}
       {failed.map((f) => (
-        <p key={f} className="mt-1 text-sm text-red-600 dark:text-red-300">
-          {f}
+        <p key={f} role="alert" className="mt-1 text-sm text-red-600 dark:text-red-300">
+          <span>{f}</span> · Choose the file again to retry.
         </p>
       ))}
       {errors.length > 0 && (

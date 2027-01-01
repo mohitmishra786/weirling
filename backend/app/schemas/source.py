@@ -31,6 +31,8 @@ class SourceRead(BaseModel):
     trust_weight: float
     is_active: bool
     last_fetched_at: datetime | None
+    latest_article_at: datetime | None = None
+    next_poll_at: datetime | None = None
     last_error_at: datetime | None = None
     last_error: str | None = None
     fetch_error_count: int

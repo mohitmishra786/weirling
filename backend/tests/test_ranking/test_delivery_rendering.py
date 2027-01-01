@@ -80,6 +80,20 @@ def test_text_body_includes_links():
 
 
 def test_top_signals_returns_labels():
-    labels = _top_signals({"semantic": 0.8, "source_trust": 0.6, "novelty": 0.1})
+    labels = _top_signals(
+        {
+            "semantic": 0.8,
+            "source_trust": 0.6,
+            "contributions": {"semantic": 0.09, "source_trust": 0.20, "novelty": 0.3},
+            "no_data": ["novelty"],
+        }
+    )
+    assert labels[0] == "from a highly trusted source"
+    assert len(labels) == 2
+    assert _top_signals({"semantic": 1}) == []
+    assert _top_signals({"contributions": {"semantic": 1}, "no_data": ["semantic"]}) == []
+    assert _top_signals({"contributions": {"semantic": 1}, "explanation": "You follow Go"}) == [
+        "You follow Go"
+    ]
     assert labels
     assert any("interest" in label for label in labels)

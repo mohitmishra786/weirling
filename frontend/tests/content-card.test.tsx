@@ -35,6 +35,15 @@ describe("ContentCard", () => {
     expect(screen.getByRole("button", { name: /why this/i })).toBeInTheDocument();
   });
 
+  it("hides unsubstantiated reasons and uses the email label when evidence exists", () => {
+    const neutral = { ...breakdown, contributions: { suggestion: 0.8 } };
+    const { rerender } = render(<ContentCard content={makeItem()} signalBreakdown={neutral} />);
+    expect(screen.queryByText(breakdown.explanation)).not.toBeInTheDocument();
+    const evidence = { contributions: { source_trust: 0.4, semantic: 0.1 } };
+    rerender(<ContentCard content={makeItem()} signalBreakdown={evidence} />);
+    expect(screen.getByText("from a highly trusted source")).toBeInTheDocument();
+  });
+
   it("opens a why panel whose shares come from the stored contributions (#185)", async () => {
     render(<ContentCard content={makeItem()} signalBreakdown={breakdown} />);
     const toggle = screen.getByRole("button", { name: /why this/i });
@@ -151,4 +160,44 @@ describe("ContentCard", () => {
     render(<ContentCard content={makeItem({ summary_source: "extractive", topic_clusters: ["back basics"] })} />);
     expect(screen.queryByText("More like this")).not.toBeInTheDocument();
   });
+});
+
+it("never acknowledges a failed save and allows a retry", async () => {
+  api.feedback.interaction.mockRejectedValueOnce(new Error("offline"));
+  render(<ContentCard content={makeItem()} />);
+  const save = screen.getByRole("button", { name: "Save for later" });
+  await userEvent.click(save);
+  expect(await screen.findByRole("alert")).toHaveTextContent("Could not save");
+  expect(screen.queryByText("Saved")).toBeNull();
+  await userEvent.click(save);
+  expect(await screen.findByText("Saved")).toBeInTheDocument();
+});
+
+it.each([5,12,30])("mounts %i edition cards without individual requests", (count) => {
+  api.feedback.getInteraction.mockClear();
+  render(<>{Array.from({length: count}, (_, i) =>
+    <ContentCard key={i} content={makeItem()} initialSaved={i === 0} initialRating={null} />
+  )}</>);
+  expect(screen.getAllByText("Saved")).toHaveLength(1);
+  expect(api.feedback.getInteraction).not.toHaveBeenCalled();
+});
+
+it("skips for time and undoes without recording negative feedback", async () => {
+  api.feedback.interaction.mockClear();
+  render(<ContentCard digestId="abc" content={makeItem()} initialSaved={false} />);
+  await userEvent.click(screen.getByText("Not today"));
+  await userEvent.click(screen.getByText("Undo"));
+  expect(screen.getByRole("article")).toBeVisible();
+  expect(api.feedback.interaction).not.toHaveBeenCalled();
+});
+
+it("offers delivery settings only after a useful rating succeeds", async () => {
+  render(<ContentCard digestId="edition" content={makeItem()} initialSaved={false} />);
+  api.feedback.interaction.mockRejectedValueOnce(new Error("offline"));
+  const helpful = screen.getByTitle("Helpful");
+  await userEvent.click(helpful);
+  expect(screen.queryByText(/Choose when/)).not.toBeInTheDocument();
+  await userEvent.click(helpful);
+  expect(helpful).toHaveAttribute("aria-pressed", "true");
+  expect(screen.getByText(/Choose when/)).toHaveAttribute("href", "/preferences");
 });

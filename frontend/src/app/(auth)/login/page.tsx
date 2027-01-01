@@ -73,7 +73,7 @@ export default function LoginPage() {
       <div className="w-full max-w-sm">
         <div className="mb-8 text-center">
           <Logo size="lg" />
-          <p className="mt-2 text-sm text-stone-500 dark:text-stone-400">Sign in to your account</p>
+          <h1 className="mt-2 text-sm text-stone-600 dark:text-stone-300">Sign in to your account</h1>
         </div>
 
         <form

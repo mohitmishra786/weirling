@@ -3,6 +3,7 @@ import { COLLECTED } from "../../lib/collectedData";
 import { BROWSER_STORAGE } from "../../lib/cookies";
 
 export const metadata = {
+  alternates: { canonical: "/privacy" },
   title: "What we collect and why",
   description: "Every field Weirling records about your reading, why, and for how long.",
 };
@@ -15,8 +16,7 @@ export default function PrivacyPage() {
       <h1 className="font-playfair text-3xl font-bold">What Weirling collects, and why</h1>
       <p className="mt-3 text-stone-600 dark:text-stone-300">
         Weirling ranks articles by how you actually read. That means it records what you open, how far
-        you read, and what you rate. Here is every field, in plain language. Nothing is sold, shared with
-        advertisers, or sent to analytics companies.
+        you read, and what you rate. We do not sell your reading data or share it with advertisers.
       </p>
 
       <section className="mt-8" aria-labelledby="controls">
@@ -76,8 +76,10 @@ export default function PrivacyPage() {
         <h2 id="cookies" className="text-xl font-semibold">Cookies and browser storage</h2>
         <p className="mt-1 text-sm text-stone-600 dark:text-stone-300">
           Weirling uses only what it needs to sign you in, keep your account safe and remember your
-          settings. There are no analytics, advertising or tracking cookies, and nothing from other
-          companies, so there is nothing to consent to and no banner.
+          settings. Weirling does not set advertising or analytics cookies. On weirling.com,
+          Cloudflare can also collect page URLs and browser performance data through its
+          Web Analytics beacon. This is separate from page timings sent to your instance.
+          <a className="underline" href="/subprocessors"> Review service providers</a>.
         </p>
         <div className="mt-3 overflow-x-auto">
           <table className="w-full text-left text-sm">

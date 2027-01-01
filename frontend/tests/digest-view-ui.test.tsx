@@ -57,9 +57,16 @@ describe("DigestView", () => {
     expect(screen.getByText(/About 4 min to read/)).toBeInTheDocument();
   });
 
-  it("offers a way out when nothing fits", () => {
-    render(<DigestView digest={{ ...digest({}), total_items: 0, items: [] }} />);
-    expect(screen.getByRole("link", { name: "Browse your feed" })).toHaveAttribute("href", "/feed");
+  it("sends empty editions to sources and over-budget editions to reading time", () => {
+    const empty = { ...digest({}), total_items: 0, items: [] };
+    const { rerender } = render(<DigestView digest={empty} />);
+    expect(screen.getByRole("link", { name: /browse your feed/i })).toHaveAttribute("href", "/feed");
+    expect(screen.getByRole("link", { name: "Check your sources" })).toHaveAttribute("href", "/sources");
+    expect(screen.queryByText(/exceeded your time budget/)).not.toBeInTheDocument();
+    const coverage = { considered: 1, grouped: 0, selected: 0, other: 0,
+      budget: 5, over_budget: 1, failed: 0, outside: [] };
+    rerender(<DigestView digest={{ ...empty, coverage }} />);
+    expect(screen.getByRole("link", { name: "Adjust your reading time" })).toHaveAttribute("href", "/preferences");
   });
 
   it("shows the item count and no banner on a normal day", () => {
@@ -67,4 +74,37 @@ describe("DigestView", () => {
     expect(screen.getByText(/1 item · About 6 min to read/)).toBeInTheDocument();
     expect(screen.queryByText(/Your sources were quiet today/)).not.toBeInTheDocument();
   });
+});
+
+it("only reports visible cards, once per exposure", async () => {
+  const { api } = await import("../src/lib/api");
+  const expose = vi.fn().mockResolvedValue(undefined);
+  Object.assign(api.digest, { expose });
+  let report!: (entries: Partial<IntersectionObserverEntry>[]) => void;
+  vi.stubGlobal("IntersectionObserver", class {
+    constructor(cb: typeof report) { report = cb; }
+    observe() {}
+    disconnect() {}
+  });
+  try {
+    const { container } = render(<DigestView digest={digest({})} />);
+    const target = container.querySelector("[data-story]")!;
+    report([{ target, isIntersecting: false, intersectionRatio: 0 }]);
+    expect(expose).not.toHaveBeenCalled();
+    for (let i = 0; i < 2; i++) report([{ target, isIntersecting: true, intersectionRatio: 0.8 }]);
+    expect(expose).toHaveBeenCalledOnce();
+    expect(expose).toHaveBeenCalledWith("d1", [target.getAttribute("data-story")]);
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
+
+it("links to the original edition, longer reads and failed feeds", () => {
+  const d = digest({});
+  d.coverage = {budget: 10, considered: 3, grouped: 1, selected: 1, over_budget: 1,
+    other: 0, failed: 1, outside: [{id: "x", title: "Longer story", minutes: 12}]};
+  const {container} = render(<DigestView digest={d} />);
+  expect(container.querySelector("article a")).toHaveAttribute("href", `/read/${d.items[0].content?.id}?edition=d1`);
+  expect(screen.getByText(/Longer story/)).toHaveAttribute("href", "/read/x");
+  expect(screen.getByText(/Check feeds/)).toHaveAttribute("href", "/sources");
 });

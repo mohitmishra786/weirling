@@ -9,6 +9,7 @@ import feedparser
 
 from app.config import get_settings
 from app.services.ingestion.extract import aggregator_stub
+from app.services.ingestion.observe import timed_stage
 from app.utils.logging import get_logger, sanitize_log
 from app.utils.sanitize import sanitize_stored_html
 from app.utils.ssrf import UnsafeURLError, safe_fetch, validate_public_url
@@ -278,7 +279,8 @@ async def fetch_feed(
 ) -> FeedFetchResult:
     """Fetch and parse a feed. A 304 returns no items and does not parse."""
     try:
-        primary = await _load_feed_bytes(url, etag=etag, last_modified=last_modified)
+        with timed_stage("fetch"):
+            primary = await _load_feed_bytes(url, etag=etag, last_modified=last_modified)
         if primary is not None and primary.status == 304:
             return FeedFetchResult(
                 items=[],
@@ -300,12 +302,14 @@ async def fetch_feed(
                 status_code=primary.status,
                 permanent_url=primary.permanent_url,
             )
-        feed = feedparser.parse(primary.body) if primary and primary.body else None
+        with timed_stage("parse"):
+            feed = feedparser.parse(primary.body) if primary and primary.body else None
         # A site homepage is not a feed. A 304 must not reach this branch.
         if feed is None or not feed.entries:
             discovered = await _autodiscover_feed(url)
             if discovered and discovered != url:
-                secondary = await _load_feed_bytes(discovered)
+                with timed_stage("fetch"):
+                    secondary = await _load_feed_bytes(discovered)
                 if secondary and secondary.status == 304:
                     return FeedFetchResult(
                         items=[],
@@ -314,7 +318,8 @@ async def fetch_feed(
                         last_modified=secondary.last_modified,
                     )
                 if secondary and secondary.body:
-                    feed = feedparser.parse(secondary.body)
+                    with timed_stage("parse"):
+                        feed = feedparser.parse(secondary.body)
                     if feed is not None:
                         return FeedFetchResult(
                             items=_items_from_feed(

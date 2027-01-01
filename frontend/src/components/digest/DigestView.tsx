@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useEffect, useState, useRef } from "react";
 import Link from "next/link";
 import { X } from "lucide-react";
 import type { Digest, DigestItem } from "../../lib/types";
@@ -111,10 +111,9 @@ function FirstDigestBanner({ onDismiss }: { onDismiss: () => void }) {
         </button>
       </div>
       <p className="text-sm leading-relaxed text-prism-900/80 dark:text-stone-300">
-        Items below are <strong>ranked by personal relevance</strong>, not chronological.
-        The ranking learns from what you read fully, what you skip, and what you rate,
-        so it gets noticeably sharper over the next few weeks. Tap{" "}
-        <em>“Why this?”</em> on any item to see why it ranked where it did.
+        Start with one story. Open <em>“Why this?”</em> to see what shaped its rank,
+        or rate it to guide future editions. You can{" "}
+        <Link className="underline" href="/preferences">change reading time and email delivery</Link> anytime.
       </p>
     </div>
   );
@@ -141,6 +140,43 @@ export function DigestView({ digest, userCreatedAt }: DigestViewProps) {
   }, {});
 
   const [isNewUser, setIsNewUser] = useState(false);
+  const cards = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!cards.current || typeof IntersectionObserver === "undefined") return;
+    const visible = new Set<string>();
+    const sent = new Set<string>();
+    function report() {
+      if (document.visibilityState !== "visible") return;
+      const ids = [...visible].filter(id => !sent.has(id));
+      if (!ids.length) return;
+      ids.forEach(id => sent.add(id));
+      api.digest.expose(digest.id, ids).catch(() => ids.forEach(id => sent.delete(id)));
+    }
+    const observer = new IntersectionObserver(entries => {
+      for (const entry of entries) {
+        const id = (entry.target as HTMLElement).dataset.story!;
+        if (entry.isIntersecting && entry.intersectionRatio >= 0.15) visible.add(id);
+        else visible.delete(id);
+      }
+      report();
+    }, { threshold: 0.15 });
+    cards.current.querySelectorAll("[data-story]").forEach(node => observer.observe(node));
+    document.addEventListener("visibilitychange", report);
+    return () => {
+      observer.disconnect();
+      document.removeEventListener("visibilitychange", report);
+    };
+  }, [digest.id, shown]);
+  const coverage = digest.coverage;
+  useEffect(() => {
+    if (digest.items.length) performance.mark?.("weirling-edition-ready");
+    const target = window.location.hash.slice(1);
+    if (!target.startsWith("story-")) return;
+    const card = document.getElementById(target);
+    card?.focus({preventScroll: true});
+    card?.scrollIntoView?.({block: "center"});
+  }, [digest.id, digest.items.length]);
+
   const estimatedMinutes = digest.items.reduce((sum, { content, signal_breakdown }) => {
     const estimate = signal_breakdown?.edition_minutes;
     const minutes = typeof estimate === "number" ? estimate : content?.reading_time_minutes;
@@ -164,7 +200,7 @@ export function DigestView({ digest, userCreatedAt }: DigestViewProps) {
   return (
     <div className="animate-fade-in">
       <header className="mb-6 border-b border-stone-200 pb-4 sm:mb-8 sm:pb-6 dark:border-white/10">
-        <div className="eyebrow text-prism-700 dark:text-prism-300">Your Daily Edition</div>
+        <div className="eyebrow text-prism-700 dark:text-prism-300">Your Edition</div>
         <h1 className="mt-1 font-playfair text-3xl font-bold sm:text-4xl tracking-tight text-stone-900 dark:text-stone-100">
           Your Digest
         </h1>
@@ -178,13 +214,26 @@ export function DigestView({ digest, userCreatedAt }: DigestViewProps) {
           · {digest.total_items} {digest.total_items === 1 ? "item" : "items"}
           {estimatedMinutes > 0 && <> · About {estimatedMinutes} min to read</>}
         </p>
+        {coverage && <details className="mt-2 text-sm">
+          <summary className="cursor-pointer py-2 font-semibold">What did I miss?{coverage.budget && ` · ${coverage.budget} min budget`}</summary>
+          <p>{coverage.considered} candidates considered · {coverage.selected} chosen · {coverage.grouped} repeat reports grouped · {coverage.over_budget} followed stories longer than the budget · {coverage.other} other omissions from ranking and limits.</p>
+          {coverage.reasons && coverage.other > 0 && <p className="my-2">
+            Of those other omissions, {coverage.reasons.relevance ?? 0} had weaker topic matches,
+            {" "}{coverage.reasons.shortlist ?? 0} missed the shortlist and {coverage.reasons.layout ?? 0} didn’t fit the final mix.
+          </p>}
+          {coverage.outside.map(story => <Link key={story.id} className="block py-2 underline" href={`/read/${story.id}`}>
+            {story.title}{story.minutes && ` · ${story.minutes} min`}
+          </Link>)}
+          <Link className="underline" href="/feed">Browse your full feed</Link>
+          {coverage.failed > 0 && <Link className="ml-3 underline" href="/sources">{coverage.failed} sources with errors at build time · Check feeds</Link>}
+        </details>}
       </header>
 
       {/* Articles first on every screen; the extras sit beside them on wide
           screens and after them on phones, so a reader never scrolls past
           questions to reach today's reading. */}
       <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_20rem] xl:gap-10 2xl:grid-cols-[minmax(0,1fr)_24rem]">
-        <div className="min-w-0">
+        <div ref={cards} className="min-w-0">
           {isNewUser && showFirstDigest && (
             <FirstDigestBanner
               onDismiss={() => {
@@ -196,8 +245,12 @@ export function DigestView({ digest, userCreatedAt }: DigestViewProps) {
 
           {digest.items.length === 0 && (
             <p role="status">
-              No articles fit this edition. <Link className="underline" href="/feed">Browse your feed</Link>
-              {" "}or <Link className="underline" href="/preferences">adjust your reading time</Link>.
+              {coverage?.over_budget ? (
+                <>Some stories exceeded your time budget. <Link className="underline" href="/preferences">Adjust your reading time</Link></>
+              ) : (
+                <>No stories were selected. <Link className="underline" href="/sources">Check your sources</Link></>
+              )}
+              {" "}or <Link className="underline" href="/feed">browse your feed</Link>.
             </p>
           )}
 
@@ -217,6 +270,7 @@ export function DigestView({ digest, userCreatedAt }: DigestViewProps) {
             <DigestSection key={section} name={section} items={grouped[section] || []} />
           ))}
 
+          {digest.items.length > 0 && <p className="my-6 text-center font-serif text-xl">End of this edition</p>}
           {digest.ask_top5 && <Top5Question digestId={digest.id} />}
         </div>
 

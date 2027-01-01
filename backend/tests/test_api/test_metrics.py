@@ -105,10 +105,17 @@ async def test_time_to_value(client: AsyncClient, db_session, monkeypatch):
     db_session.add(item)
     await db_session.flush()
     from app.models.content import UserContentInteraction
+    from app.models.digest import DigestItem
 
+    digest = Digest(user_id=user.id, generated_at=t0 + timedelta(hours=2), delivery_method="in_app")
+    db_session.add(digest)
+    await db_session.flush()
     db_session.add(
-        Digest(user_id=user.id, generated_at=t0 + timedelta(hours=2), delivery_method="in_app")
+        DigestItem(
+            digest_id=digest.id, content_item_id=item.id, position=0, section="lead", prs_score=0.7
+        )
     )
+    db_session.add(User(email="unfinished@example.com", hashed_password="x", created_at=t0))
     db_session.add(
         UserContentInteraction(
             user_id=user.id, content_item_id=item.id, opened_at=t0 + timedelta(hours=5)
@@ -119,6 +126,7 @@ async def test_time_to_value(client: AsyncClient, db_session, monkeypatch):
     resp = await client.get("/api/v1/metrics/time-to-value")
     assert resp.status_code == 200
     body = resp.json()
+    assert body["users_measured"] == 2 and body["with_first_read"] == 1
     assert body["median_hours_signup_to_first_digest"] == 2.0
     assert body["median_hours_first_digest_to_first_read"] == 3.0
 
@@ -133,7 +141,11 @@ async def test_llm_status_reports_embedding_model(client: AsyncClient, test_user
     assert resp.status_code == 200
     body = resp.json()
     assert "embedding_model" in body
-    assert body["embedding_model"] == "all-MiniLM-L6-v2"
+    from app.utils.embeddings import is_hash_embeddings
+
+    assert body["embedding_model"] == (
+        "lexical-hash" if is_hash_embeddings() else "all-MiniLM-L6-v2"
+    )
     assert "embedding_is_hash" in body
     assert isinstance(body["embedding_is_hash"], bool)
 

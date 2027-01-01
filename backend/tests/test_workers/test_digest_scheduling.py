@@ -170,6 +170,9 @@ async def test_learn_send_time_moves_to_open_peak(db_session):
         db_session.add(row)
         return row.id
 
+    start = datetime.now(UTC).replace(hour=21, minute=10, second=0, microsecond=0) - timedelta(
+        days=40
+    )
     # The owl opens everything around 21:00 UTC over 40 days (>= min opens).
     seq = 0
     for day in range(40):
@@ -178,7 +181,7 @@ async def test_learn_send_time_moves_to_open_peak(db_session):
                 UserContentInteraction(
                     user_id=user.id,
                     content_item_id=_content(seq),
-                    opened_at=datetime(2026, 9, 1, 21, 10, tzinfo=UTC) + timedelta(days=day),
+                    opened_at=start + timedelta(days=day),
                 )
             )
             seq += 1
@@ -188,7 +191,7 @@ async def test_learn_send_time_moves_to_open_peak(db_session):
             UserContentInteraction(
                 user_id=locked.id,
                 content_item_id=_content(seq),
-                opened_at=datetime(2026, 9, 1, 22, 10, tzinfo=UTC) + timedelta(days=day),
+                opened_at=start.replace(hour=22) + timedelta(days=day),
             )
         )
         seq += 1

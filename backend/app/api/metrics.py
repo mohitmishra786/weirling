@@ -274,17 +274,21 @@ async def time_to_value(session: AsyncSession = Depends(get_db)) -> dict:
               MIN(d.generated_at) AS first_digest_at,
               MIN(uci.opened_at) AS first_read_at
             FROM users u
-            LEFT JOIN digests d ON d.user_id = u.id
+            LEFT JOIN LATERAL (
+              SELECT id, generated_at FROM digests
+              WHERE user_id = u.id ORDER BY generated_at, id LIMIT 1
+            ) d ON true
+            LEFT JOIN digest_items di ON di.digest_id = d.id
             LEFT JOIN user_content_interactions uci ON uci.user_id = u.id
-              AND uci.opened_at IS NOT NULL
-            WHERE u.onboarding_complete = true
+              AND uci.content_item_id = di.content_item_id AND uci.opened_at >= d.generated_at
             GROUP BY u.id, u.created_at
             """
         )
     )
     signup_to_digest: list[float] = []
     digest_to_read: list[float] = []
-    for row in rows.fetchall():
+    accounts = rows.fetchall()
+    for row in accounts:
         created, first_digest, first_read = row[1], row[2], row[3]
         if first_digest is not None:
             signup_to_digest.append((first_digest - created).total_seconds() / 3600)
@@ -301,7 +305,9 @@ async def time_to_value(session: AsyncSession = Depends(get_db)) -> dict:
         return round((ordered[mid - 1] + ordered[mid]) / 2, 2)
 
     return {
-        "users_measured": len(signup_to_digest) or len(digest_to_read),
+        "users_measured": len(accounts),
+        "with_digest": len(signup_to_digest),
+        "with_first_read": len(digest_to_read),
         "median_hours_signup_to_first_digest": _median(signup_to_digest),
         "median_hours_first_digest_to_first_read": _median(digest_to_read),
     }

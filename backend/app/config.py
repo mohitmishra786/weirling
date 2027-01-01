@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from functools import lru_cache
 
-from pydantic import model_validator
+from pydantic import Field, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 # Hosted per-plan quotas (#172); Settings.hosted_plan_quotas is merged over this.
@@ -289,6 +289,7 @@ class Settings(BaseSettings):
     content_per_source_cap: int = 500
     source_backfill_limit: int = 20
     digest_per_source_cap: int = 3
+    first_import_concurrency: int = Field(default=2, ge=1, le=4)
     # How many candidates a digest build ranks: the newest items, at most
     # DIGEST_PER_SOURCE_CAP per feed (#313). The ranker handles 1,000 in ~170 ms.
     digest_candidate_limit: int = 1000

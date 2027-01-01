@@ -21,7 +21,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useReadingTelemetry } from "../../../../lib/useReadingTelemetry";
 import { api } from "../../../../lib/api";
 import { sanitizeHtml } from "../../../../lib/sanitize";
-import type { ContentItemFull } from "../../../../lib/types";
+import type { ContentItemFull, Digest } from "../../../../lib/types";
 import { FeedbackBar } from "../../../../components/digest/FeedbackBar";
 import { adjustableTopics } from "../../../../components/digest/ContentCard";
 import { SummaryPanel } from "../../../../components/reader/SummaryPanel";
@@ -42,8 +42,7 @@ export default function ReaderPage() {
   const [ratedQuick, setRatedQuick] = useState<number | null>(null);
   // Bumped when the article is rated elsewhere, so the buttons reload it.
   const [ratingVersion, setRatingVersion] = useState(0);
-  // j/k navigation order from the latest digest.
-  const [digestOrder, setDigestOrder] = useState<string[]>([]);
+  const [edition, setEdition] = useState<Digest | null>(null);
 
   const { snapshot, sentinelRef } = useReadingTelemetry({
     contentItemId: id,
@@ -56,22 +55,17 @@ export default function ReaderPage() {
 
   useEffect(() => {
     if (!id) return;
-    api.content
-      .get(id)
-      .then(setItem)
-      .catch((e) => setError(e.message || "Failed to load article"));
-    // Best-effort j/k order from the latest digest; failures just disable j/k.
-    api.digest
-      .latest()
-      .then((d) => {
-        setDigestOrder(
-          d.items
-            .slice()
-            .sort((a, b) => a.position - b.position)
-            .map((i) => i.content_item_id),
-        );
-      })
-      .catch(() => {});
+    let active = true;
+    api.content.get(id)
+      .then(result => { if (active) setItem(result); })
+      .catch(e => { if (active) setError(e.message || "Failed to load article"); });
+    const origin = new URLSearchParams(window.location.search).get("edition");
+    if (origin && /^[0-9a-f-]{36}$/i.test(origin)) {
+      api.digest.get(origin).then(d => {
+        if (active && d.items.some(row => row.content_item_id === id)) setEdition(d);
+      }).catch(() => {});
+    }
+    return () => { active = false; };
   }, [id]);
 
   useEffect(() => {
@@ -98,27 +92,32 @@ export default function ReaderPage() {
     window.localStorage.setItem("reader-theme", next);
   };
 
-  const quickSave = async () => {
+  const [actionError, setActionError] = useState(false);
+  const quickAction = async (rating?: number) => {
     if (!item) return;
-    setSavedQuick(true);
-    await api.feedback.interaction({ content_item_id: item.id, saved: true }).catch(() => {});
+    setActionError(false);
+    try {
+      await api.feedback.interaction({content_item_id: item.id, digest_id: edition?.id,
+        ...(rating === undefined ? {saved: true} : {explicit_rating: rating})});
+      if (rating === undefined) setSavedQuick(true);
+      else {
+        setRatedQuick(rating);
+        setRatingVersion(v => v + 1);
+      }
+    } catch { setActionError(true); }
   };
 
-  const quickRate = async (rating: number) => {
-    if (!item) return;
-    setRatedQuick(rating);
-    await api.feedback
-      .interaction({ content_item_id: item.id, explicit_rating: rating })
-      .then(() => setRatingVersion((v) => v + 1))
-      .catch(() => {});
-  };
-
-  const place = digestOrder.indexOf(id);
-  const previousId = place > 0 ? digestOrder[place - 1] : undefined;
-  const nextId = place >= 0 ? digestOrder[place + 1] : undefined;
+  const order = edition?.items ?? [];
+  const place = order.findIndex(row => row.content_item_id === id);
+  const previousId = order[place - 1]?.content_item_id;
+  const next = place >= 0 ? order[place + 1] : undefined;
+  const nextId = next?.content_item_id;
+  const nextMinutes = next?.signal_breakdown.edition_minutes ?? next?.content?.reading_time_minutes;
+  const readLink = (target: string) => `/read/${target}?edition=${edition?.id}`;
+  const backLink = edition && `/digest?id=${edition.id}#story-${id}`;
   const stepItem = (dir: 1 | -1) => {
     const target = dir === 1 ? nextId : previousId;
-    if (target) router.push(`/read/${target}`);
+    if (target) router.push(readLink(target));
   };
 
   // Keyboard shortcuts (UX-05): j/k next/prev digest item, o original,
@@ -139,20 +138,20 @@ export default function ReaderPage() {
           if (item) window.open(item.url, "_blank", "noopener,noreferrer");
           break;
         case "s":
-          quickSave();
+          void quickAction();
           break;
         case "u":
-          quickRate(1);
+          void quickAction(1);
           break;
         case "d":
-          quickRate(-1);
+          void quickAction(-1);
           break;
       }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [id, item, digestOrder]);
+  }, [id, item, edition]);
 
   const progressPct = Math.round(snapshot.readingProgressPct * 100);
 
@@ -180,7 +179,7 @@ export default function ReaderPage() {
       <div className="py-16 text-center">
         <p className="text-red-600 dark:text-red-300">{error}</p>
         <button
-          onClick={() => router.back()}
+          onClick={() => backLink ? router.push(backLink) : router.back()}
           className="btn-secondary mt-4"
         >
           ← Back
@@ -197,10 +196,35 @@ export default function ReaderPage() {
     );
   }
 
+  const navigation = backLink && (
+    <nav aria-label="Digest" className="mt-8 grid grid-cols-2 gap-3">
+      {previousId ? (
+        <Link href={readLink(previousId)} className="btn-secondary min-h-12">
+          ← Previous
+        </Link>
+      ) : (
+        <span />
+      )}
+      {nextId ? (
+        <Link href={readLink(nextId)} className="btn-primary min-h-12">
+          Next{typeof nextMinutes === "number" && ` · ${nextMinutes} min`} →
+        </Link>
+      ) : (
+        <Link href={backLink} className="btn-secondary min-h-12">
+          Back to digest
+        </Link>
+      )}
+    </nav>
+  );
+
   // No body to show: either none was extracted, or this instance's display
   // policy withholds page-extracted text (#177). Offer the summary + original.
   if (!item.full_text) {
-    return <NoTextFallback item={item} />;
+    return <>
+      {backLink && <Link href={backLink} className="inline-flex min-h-11 items-center underline">← Back to edition</Link>}
+      <NoTextFallback item={item} digestId={edition?.id} />
+      {navigation}
+    </>;
   }
 
   const minutesLeft = item.reading_time_minutes
@@ -241,7 +265,7 @@ export default function ReaderPage() {
       <article className="mx-auto w-full min-w-0 max-w-[60rem] lg:mx-0">
         <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
           <button
-            onClick={() => router.back()}
+            onClick={() => backLink ? router.push(backLink) : router.back()}
             className="-ml-2 min-h-11 px-2 text-base text-stone-500 transition-colors hover:text-stone-900 dark:text-stone-400 dark:hover:text-stone-100"
           >
             ← Back
@@ -296,6 +320,7 @@ export default function ReaderPage() {
         <div ref={sentinelRef} aria-hidden style={{ height: 1 }} />
         {snapshot.reachedEnd && !toastClosed && (
           <GotItToast
+            digestId={edition?.id}
             contentItemId={item.id}
             topic={adjustableTopics(item)?.[0]}
             activeTimeMs={snapshot.activeTimeMs}
@@ -319,10 +344,12 @@ export default function ReaderPage() {
           </a>
           <div className="mt-6">
             <FeedbackBar
+              digestId={edition?.id}
               key={ratingVersion}
               contentItemId={item.id}
               topics={adjustableTopics(item)}
             />
+            {actionError && <p role="alert">Could not save. Try again.</p>}
             {(savedQuick || ratedQuick !== null) && (
               <p className="mt-2 text-xs text-emerald-600" role="status">
                 {savedQuick && ratedQuick === null && "Saved"}
@@ -332,26 +359,7 @@ export default function ReaderPage() {
               </p>
             )}
           </div>
-          {(previousId || nextId) && (
-            <nav aria-label="Digest" className="mt-8 grid grid-cols-2 gap-3">
-              {previousId ? (
-                <Link href={`/read/${previousId}`} className="btn-secondary min-h-12">
-                  ← Previous
-                </Link>
-              ) : (
-                <span />
-              )}
-              {nextId ? (
-                <Link href={`/read/${nextId}`} className="btn-primary min-h-12">
-                  Next in digest →
-                </Link>
-              ) : (
-                <Link href="/digest" className="btn-secondary min-h-12">
-                  Back to digest
-                </Link>
-              )}
-            </nav>
-          )}
+          {navigation}
         </footer>
       </article>
 

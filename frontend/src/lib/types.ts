@@ -36,6 +36,8 @@ export interface Source {
   trust_weight: number;
   is_active: boolean;
   last_fetched_at: string | null;
+  latest_article_at?: string | null;
+  next_poll_at?: string | null;
   last_error_at: string | null;
   last_error: string | null;
   fetch_error_count: number;
@@ -128,6 +130,9 @@ export interface ContentItemFull extends ContentItem {
 }
 
 export interface DigestItem {
+  original_only?: boolean;
+  saved?: boolean;
+  explicit_rating?: number | null;
   id: string;
   digest_id: string;
   content_item_id: string;
@@ -140,6 +145,12 @@ export interface DigestItem {
 }
 
 export interface Digest {
+  coverage?: {
+    reasons?: Record<string, number>;
+    considered: number; grouped: number; selected: number; other: number;
+    budget: number | null; over_budget: number; failed: number;
+    outside: { id: string; title: string; minutes: number | null }[];
+  } | null;
   id: string;
   user_id: string;
   generated_at: string;
@@ -156,6 +167,10 @@ export interface Digest {
 
 /** First-party product metrics for the instance owner (#131). */
 export interface ProductDashboard {
+  activation?: Array<{
+    cadence: string; eligible: number; useful: number; unanswered: number;
+    median_minutes: number | null; week_two: number; mature: number;
+  }>;
   enabled: boolean;
   now: {
     weekly_satisfied_readers: number;
@@ -286,7 +301,7 @@ export interface WhyNotSeen {
   score: number;
   explanation: string;
   why_topics: string | null;
-  verdict: "shown" | "not_an_article" | "not_followed" | "ranked_below_cutoff" | "no_digest_yet" | "outside_window";
+  verdict: "omitted" | "shown" | "not_an_article" | "not_followed" | "ranked_below_cutoff" | "no_digest_yet" | "outside_window";
   message: string;
   latest_digest_cutoff: number | null;
   contributions: { signal: string; feature: number; weight: number; contribution: number; has_data: boolean }[];

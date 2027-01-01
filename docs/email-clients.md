@@ -34,3 +34,17 @@ desktop renders with Word).
 | Outlook (Windows desktop, Word engine) | | | | | |
 | Apple Mail (macOS) | | | | | |
 | Apple Mail (iOS) | | | | | |
+
+## Size and edition continuity
+
+Timed editions show at most three stories with full actions on the first.
+Uncapped editions compact secondary cards if needed, then keep the longest
+ordered prefix that fits 90,000 UTF-8 bytes after rendering. Paper omissions
+are counted separately. The text alternative follows the same selection.
+A template failure sends only essential links and the configured address.
+
+Run the localized fixture with `pytest -s tests/test_utils/test_email_template.py`
+from backend. Check a real timed and uncapped test delivery in each client above.
+Record decoded HTML bytes after any provider rewriting, clipping, visible footer,
+the exact edition on click, and unsubscribe behavior. Keep delivery disabled
+for the test account after the check. Never commit messages with signed links.

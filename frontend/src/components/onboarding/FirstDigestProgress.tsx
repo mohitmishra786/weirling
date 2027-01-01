@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
+import Link from "next/link";
 import { Check } from "lucide-react";
 import { api, type FirstDigestStatus } from "../../lib/api";
 
@@ -37,7 +38,9 @@ function Step({ done, active, label }: { done: boolean; active: boolean; label: 
  * shows real counts while the user's sources are fetched, read and ranked.
  */
 export function FirstDigestProgress({ onReady }: Props) {
+  const firstCard = useRef(false);
   const [status, setStatus] = useState<FirstDigestStatus | null>(null);
+  const [offline, setOffline] = useState(false);
   const [stalled, setStalled] = useState(false);
   const started = useRef<number | null>(null);
   // Keep the latest callback without restarting the polling loop each render.
@@ -58,13 +61,23 @@ export function FirstDigestProgress({ onReady }: Props) {
       try {
         const s = first ? await api.onboarding.startFirstDigest() : await api.onboarding.firstDigestStatus();
         if (cancelled) return;
+        setOffline(false);
         setStatus(s);
+        if (!firstCard.current && (s.preview || s.digest_id) && started.current !== null) {
+          firstCard.current = true;
+          performance.measure?.("weirling-first-card", {start: Math.max(0, performance.now() - (Date.now() - started.current))});
+        }
         if (s.digest_id) {
           onReadyRef.current();
           return;
         }
       } catch {
-        // Transient errors: keep polling until the give-up window passes.
+        if (cancelled) return;
+        setOffline(true);
+        if (first && started.current && Date.now() - started.current < GIVE_UP_MS) {
+          timer = setTimeout(() => tick(true), POLL_MS);
+          return;
+        }
       }
       if (started.current && Date.now() - started.current > GIVE_UP_MS) {
         setStalled(true);
@@ -104,10 +117,22 @@ export function FirstDigestProgress({ onReady }: Props) {
         <Step
           done={itemsDone && read >= Math.min(items, 5)}
           active={itemsDone}
-          label={`${read} articles read and summarized`}
+          label={`${read} articles indexed`}
         />
         <Step done={Boolean(status?.digest_id)} active={Boolean(status?.ready)} label="Ranking for you" />
       </ul>
+      {status?.preview && <div className="card mt-4 max-w-md p-4 text-left">
+        <p className="text-sm">Ranking is still in progress</p>
+        <p className="mt-2 text-sm [overflow-wrap:anywhere]">
+          {status.preview.host || "From your feed"}
+          {status.preview.minutes && status.preview.minutes > 0 ? ` · ${status.preview.minutes} min` : ""}
+          {status.preview.original_only ? " · Read at source" : ""}
+        </p>
+        <Link href={`/read/${status.preview.id}`} className="block py-2 font-serif text-lg underline [overflow-wrap:anywhere]">{status.preview.title}</Link>
+      </div>}
+      {Boolean(status?.failed) && <Link href="/sources" className="my-3 underline">{status?.failed} sources need attention</Link>}
+      {offline && <p role="status">Connection interrupted. Retrying…</p>}
+      {(offline || stalled) && <button className="underline" onClick={() => location.reload()}>Retry now</button>}
       {stalled && (
         <p className="mt-8 max-w-sm text-sm text-stone-600 dark:text-stone-300">
           This is taking longer than usual. Your sources may be slow to respond; your digest

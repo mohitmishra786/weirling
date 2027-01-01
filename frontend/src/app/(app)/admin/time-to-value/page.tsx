@@ -6,6 +6,8 @@ const API_BASE = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
 
 type Ttv = {
   users_measured: number;
+  with_digest: number;
+  with_first_read: number;
   median_hours_signup_to_first_digest: number | null;
   median_hours_first_digest_to_first_read: number | null;
 };
@@ -44,6 +46,7 @@ export default function TimeToValuePage() {
           <div className="card p-4">
             <dt className="text-xs text-stone-500 dark:text-stone-400">Users measured</dt>
             <dd className="mt-1 text-xl font-semibold">{ttv.users_measured}</dd>
+            <dd>{ttv.with_digest} received a digest · {ttv.with_first_read} opened a first-edition story</dd>
           </div>
           <div className="card p-4">
             <dt className="text-xs text-stone-500 dark:text-stone-400">

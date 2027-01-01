@@ -108,3 +108,24 @@ async def test_unknown_item_is_not_found(client, db_session):
     headers, _, _ = await _setup(client, db_session)
     resp = await client.get(f"/api/v1/search/why/{uuid.uuid4()}", headers=headers)
     assert resp.status_code == 404
+
+
+@pytest.mark.asyncio
+async def test_uses_historical_omission_without_returning_the_candidate_pool(client, db_session):
+    headers, user, source = await _setup(client, db_session)
+    item = _item(source)
+    db_session.add(item)
+    await db_session.flush()
+    edition = Digest(
+        user_id=user.id,
+        coverage={
+            "omissions": {str(item.id): "over_budget"},
+            "budget": 5,
+        },
+    )
+    db_session.add(edition)
+    await db_session.commit()
+    result = (await client.get(f"/api/v1/search/why/{item.id}", headers=headers)).json()
+    assert result["verdict"] == "omitted" and "budget" in result["message"]
+    response = (await client.get("/api/v1/digest/latest", headers=headers)).json()
+    assert "omissions" not in response["coverage"]

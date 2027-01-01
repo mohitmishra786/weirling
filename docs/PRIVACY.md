@@ -38,9 +38,13 @@ controller. This template refers to whoever runs the instance as "we".
   is linked to your account and carries at most a small detail (a plan name,
   a count, your top-5 answer), never article titles or text. They are used
   only for aggregate measures (weekly satisfied readers, retention, time to a
-  first good digest), stay on our server, and use no third-party analytics.
+  first useful digest). Product events stay on our server. The network
+  provider separately measures page performance on weirling.com (see below).
   Self-hosted instances record none unless the operator turns
   `PRODUCT_METRICS` on.
+- **Digest coverage** includes selection counts and up to three longer story
+  identifiers. We keep these with your edition. The daily cleanup removes
+  per-story omission reasons after 14 days.
 - **Page speed:** your browser tells our server how long a page took to load
   and respond, which page it was (never which article), and whether the screen
   is phone or desktop size. It is added to totals with nothing that points to
@@ -57,7 +61,7 @@ We do **not** sell personal data, and we do not use it for advertising.
 
 ## Cookies and browser storage
 
-Weirling sets only essential cookies, so it shows no consent banner:
+The application uses these session and security cookies.
 
 | Name | Purpose | Lifetime |
 |---|---|---|
@@ -67,8 +71,8 @@ Weirling sets only essential cookies, so it shows no consent banner:
 
 The web app also keeps a few settings in local storage (reader text size and
 theme, a dismissed install hint, a "signed in on this device" flag for offline
-use) and an offline cache of pages you opened. No analytics, advertising or
-third-party cookies are used. The full list is on the in-app `/privacy` page
+use) and an offline cache of pages you opened. The application sets no analytics or advertising
+cookies. Its cookie list is on the in-app `/privacy` page
 and is checked against the code in CI.
 
 ## Why we process it (legal bases)
@@ -166,3 +170,18 @@ authentication. See [SECURITY.md](https://github.com/mohitmishra786/weirling/blo
 ## Changes
 
 Material changes to this policy will be reflected here with an updated date.
+
+### Hosted performance reporting
+
+On weirling.com the network provider can inject Cloudflare Web Analytics,
+which reports page URLs and browser performance measurements independently
+of the application's own product events. A guest browser check on 31 December
+2026 observed the script and a successful POST to /cdn-cgi/rum. Self-hosting
+does not install that script. Operators should check their proxy settings.
+
+Before deployment, verify the intended zone configuration, processing terms,
+retention, support address and enabled providers with the operator. Run
+`python scripts/check_browser_analytics.py https://weirling.com` in a
+Playwright environment. Set `--expect off` after turning off injection.
+Check both guest and signed-in pages in the browser before making any
+site-wide absence claim. Do not publish request bodies, tokens or private URLs.

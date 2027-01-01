@@ -1,12 +1,15 @@
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import math
 import re
 import uuid
+from collections import Counter
 from datetime import UTC, datetime, timedelta
 
 from sqlalchemy import func, or_, select, true
+from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import get_settings
@@ -14,7 +17,8 @@ from app.models.content import ContentItem, UserContentInteraction
 from app.models.digest import Digest, DigestFeedbackPrompt, DigestImpression, DigestItem
 from app.models.source import Source
 from app.models.user import User
-from app.services.digest.sections import SectionBuilder
+from app.services.digest.sections import SectionBuilder, _minutes
+from app.services.ingestion.observe import timed_stage
 from app.services.ranking.engine import rank_content_for_user
 from app.utils.logging import get_logger
 
@@ -384,6 +388,10 @@ async def summarize_placed(
     return calls
 
 
+def fitting_candidates(rows: list[tuple], minutes: int | None) -> list[tuple]:
+    return rows if minutes is None else [row for row in rows if _minutes(row[0]) <= minutes]
+
+
 async def build_digest(user: User, session: AsyncSession) -> Digest:
     # Determine time window
     if user.digest_frequency == "weekly":
@@ -443,15 +451,24 @@ async def build_digest(user: User, session: AsyncSession) -> Digest:
         fallback_labels = {item.id: CATCH_UP_LABEL for item in older}
         content_items = [*content_items, *older]
 
+    followed_ids = {item.id for item in content_items}
     # Serendipity candidates: interest-adjacent discovery, not recent-random.
     serendipity_count = max(5, math.ceil(len(content_items) * 0.10))
-    serendipity_items = await _select_serendipity_candidates(
-        user, source_ids, cutoff, serendipity_count, session, feed_ids=feed_ids
+    serendipity_items = (
+        await _select_serendipity_candidates(
+            user, source_ids, cutoff, serendipity_count, session, feed_ids=feed_ids
+        )
+        if user.serendipity_percentage
+        else []
     )
 
     # Collaborative warmup for new users
     user_age_days = (datetime.now(UTC) - user.created_at.replace(tzinfo=UTC)).days
-    if user_age_days < NEW_USER_THRESHOLD_DAYS and len(content_items) < 10:
+    if (
+        user.serendipity_percentage
+        and user_age_days < NEW_USER_THRESHOLD_DAYS
+        and len(content_items) < 10
+    ):
         try:
             from app.services.cold_start.collaborative import get_collaborative_warmup_items
 
@@ -467,19 +484,31 @@ async def build_digest(user: User, session: AsyncSession) -> Digest:
         except Exception as e:
             logger.warning(f"Collaborative warmup failed (non-fatal): {e}")
 
+    primary_ids = {item.id for item in content_items}
+    serendipity_items = [item for item in serendipity_items if item.id not in primary_ids]
     all_items = content_items + serendipity_items
+    pool = {item.id for item in all_items}
+    considered = len(pool)
     if not all_items:
         logger.warning(f"No content items found for user {user.id} digest")
 
-    # Mark serendipity items in interactions table
-    for item in serendipity_items:
-        await _ensure_interaction(user.id, item.id, was_suggested=True, session=session)
+    if serendipity_items:
+        await session.execute(
+            insert(UserContentInteraction)
+            .values(
+                [
+                    {"user_id": user.id, "content_item_id": item.id, "was_suggested": True}
+                    for item in serendipity_items
+                ]
+            )
+            .on_conflict_do_nothing(constraint="uq_user_content")
+        )
 
-    # Cross-source topic synthesis: detect near-duplicate stories, synthesize
     from app.services.entitlements import pro_features
 
+    pending: dict[uuid.UUID, list[ContentItem]] = {}
     all_items, story_payloads = await _synthesize_topic_clusters(
-        all_items, session, briefing=pro_features(user)
+        all_items, session, briefing=False, pending=pending
     )
 
     # Rank everything first and limit each feed afterwards: capping before
@@ -487,12 +516,17 @@ async def build_digest(user: User, session: AsyncSession) -> Digest:
     limit = max(user.digest_max_items * 3, 60)
     per_feed = get_settings().digest_per_source_cap
     serendipity_ids = {item.id for item in serendipity_items}
-    everything = await rank_content_for_user(user, all_items, session, limit=len(all_items))
+    with timed_stage("rank"):
+        everything = await rank_content_for_user(user, all_items, session, limit=len(all_items))
     for item, _prs, breakdown in everything:
         if item.id in serendipity_ids:
             breakdown["_serendipity_candidate"] = True
     matched, unknown = calibrate_relevance(everything)
     judged_off_topic = {r[0].id for r in everything} - {r[0].id for r in [*matched, *unknown]}
+    # Discard only individually impossible reads before the per-feed cap.
+    # A lower-ranked four-minute story can now survive three long ones.
+    matched = fitting_candidates(matched, user.digest_minutes)
+    unknown = fitting_candidates(unknown, user.digest_minutes)
     ranked = cap_per_source(matched, per_feed)
     if len(ranked) < user.digest_max_items:
         # Not embedded yet, so relevance is unknown: only to fill a short digest.
@@ -508,11 +542,16 @@ async def build_digest(user: User, session: AsyncSession) -> Digest:
 
     # The serendipity picks ARE the discovery section candidates (A6):
     # label them explicitly and make sure they survived the rank cutoff.
+    representatives = {item.id for item in all_items}
     ranked_ids = {item.id for item, _, _ in ranked}
     for item in serendipity_items:
-        if item.id not in ranked_ids and item.id not in judged_off_topic:
+        if (
+            item.id in representatives
+            and item.id not in ranked_ids
+            and item.id not in judged_off_topic
+        ):
             ranked.append((item, 0.0, {"_serendipity_candidate": True}))
-    ranked = cap_per_source(ranked, per_feed)
+    ranked = cap_per_source(fitting_candidates(ranked, user.digest_minutes), per_feed)
 
     # Build sections
     builder = SectionBuilder(
@@ -558,7 +597,50 @@ async def build_digest(user: User, session: AsyncSession) -> Digest:
     section_counts = {name: len(sec.items) for name, sec in sections.items()}
     total = sum(section_counts.values())
 
+    selected = {row[0].id for row in placed}
+    too_long = [
+        item
+        for item, _, _ in everything
+        if user.digest_minutes
+        and item.id in followed_ids
+        and item.id not in judged_off_topic
+        and _minutes(item) > user.digest_minutes
+        and item.id not in selected
+    ]
+    # Exactly one reason for every omitted candidate. These are the decisions
+    # made at build time, independent of future scoring or preference changes.
+    finalists = {row[0].id for row in ranked}
+    over = {item.id for item in too_long}
+    omissions: dict[str, str] = {}
+    for key in pool - selected:
+        if key not in representatives:
+            reason = "grouped"
+        elif key in judged_off_topic:
+            reason = "relevance"
+        elif key in over:
+            reason = "over_budget"
+        elif key not in finalists:
+            reason = "shortlist"
+        else:
+            reason = "layout"
+        omissions[str(key)] = reason
+
+    failures = await session.scalar(
+        select(func.count(Source.id)).where(Source.user_id == user.id, Source.fetch_error_count > 0)
+    )
     digest = Digest(
+        coverage={
+            "budget": user.digest_minutes,
+            "considered": considered,
+            "omissions": omissions,
+            "reasons": dict(Counter(omissions.values())),
+            "grouped": considered - len(all_items),
+            "selected": total,
+            "over_budget": len(too_long),
+            "other": len(all_items) - total - len(too_long),
+            "failed": failures,
+            "outside_ids": [str(item.id) for item in too_long[:3]],
+        },
         user_id=user.id,
         generated_at=datetime.now(UTC),
         delivery_method="in_app",
@@ -567,6 +649,10 @@ async def build_digest(user: User, session: AsyncSession) -> Digest:
     )
     session.add(digest)
     await session.flush()
+
+    if pending and pro_features(user):
+        with timed_stage("briefings"):
+            await _brief_selected(placed, pending, story_payloads)
 
     # Model summaries only for what the user will actually see (#147).
     await summarize_placed(
@@ -623,9 +709,7 @@ async def build_digest(user: User, session: AsyncSession) -> Digest:
             )
             position += 1
 
-            # Update interaction to mark as surfaced in digest
-            await _mark_surfaced_in_digest(user.id, item.id, prs, session)
-
+    await _surface_batch(session, user.id, placed)
     await session.flush()
 
     # For new users (first 14 days): generate conversational feedback prompts
@@ -679,6 +763,7 @@ async def _synthesize_topic_clusters(
     session: AsyncSession,
     *,
     briefing: bool = True,
+    pending: dict[uuid.UUID, list[ContentItem]] | None = None,
 ) -> tuple[list[ContentItem], dict[uuid.UUID, dict]]:
     """
     UX-09: cluster same-story items (embedding cosine, title-token overlap for
@@ -686,7 +771,7 @@ async def _synthesize_topic_clusters(
     sources as `perspectives`. LLM briefing is cached; without one the
     perspectives list is the fallback rendering.
 
-    `briefing=False` (no Pro, #246) keeps the clustering and the perspectives
+    `briefing=False` defers model work until placement and keeps the clustering and the perspectives
     but writes no LLM briefing.
 
     Returns (kept_items, {primary_id: {"perspectives": [...], "story_briefing": str|None}}).
@@ -723,43 +808,11 @@ async def _synthesize_topic_clusters(
             "story_briefing": None,
         }
         dropped += len(cluster) - 1
-        if not briefing:
-            continue
-
-        # Cached LLM briefing (optional polish — the card ships either way).
-        briefs = "\n\n".join(
-            f"- {items[idx].summary_brief or items[idx].title}" for idx in cluster[:5]
-        )
-        cache_key = f"synth:{hashlib.sha256(briefs.encode()).hexdigest()[:32]}"
-        try:
-            from app.utils.cache import cache_get, cache_set
-
-            synthesized = await cache_get(cache_key)
-            if synthesized is None:
-                from app.services.summarization.groq_client import LLMSummarizer
-                from app.services.summarization.groq_client import SummarizationResult as SR
-
-                summarizer = LLMSummarizer()
-                pseudo_results = [
-                    SR(
-                        headline=items[idx].summary_headline or items[idx].title,
-                        brief=items[idx].summary_brief or "",
-                        detailed=items[idx].summary_detailed or "",
-                        depth_score=items[idx].content_depth_score or 0.5,
-                        is_original_reporting=items[idx].is_original_reporting or False,
-                        has_citations=items[idx].has_citations,
-                        topic_clusters=items[idx].topic_clusters or [],
-                        reading_time_minutes=items[idx].reading_time_minutes or 5,
-                    )
-                    for idx in cluster[:5]
-                ]
-                topic_label = (primary.topic_clusters or [primary.title])[0]
-                synthesized = await summarizer.synthesize_topic(pseudo_results, topic_label)
-                if synthesized:
-                    await cache_set(cache_key, synthesized, ttl_seconds=7 * 24 * 3600)
-            story_payloads[primary.id]["story_briefing"] = synthesized or None
-        except Exception as e:
-            logger.debug(f"Synthesis failed (non-fatal): {e}")
+        group = [items[idx] for idx in cluster[:5]]
+        if pending is not None:
+            pending[primary.id] = group
+        if briefing:
+            story_payloads[primary.id]["story_briefing"] = await _brief_group(group)
 
     if dropped > 0:
         logger.info(f"Story synthesis folded {dropped} same-story items into cards")
@@ -767,54 +820,80 @@ async def _synthesize_topic_clusters(
     return kept_items, story_payloads
 
 
-async def _ensure_interaction(
-    user_id: uuid.UUID,
-    content_item_id: uuid.UUID,
-    was_suggested: bool,
-    session: AsyncSession,
-) -> None:
-    result = await session.execute(
-        select(UserContentInteraction).where(
-            UserContentInteraction.user_id == user_id,
-            UserContentInteraction.content_item_id == content_item_id,
+async def _surface_batch(session: AsyncSession, user_id: uuid.UUID, placed: list[tuple]) -> None:
+    if not placed:
+        return
+    statement = insert(UserContentInteraction).values(
+        [
+            {
+                "user_id": user_id,
+                "content_item_id": item.id,
+                "surfaced_in_digest": True,
+                "prs_score": score,
+            }
+            for item, score, _ in placed
+        ]
+    )
+    await session.execute(
+        statement.on_conflict_do_update(
+            constraint="uq_user_content",
+            set_={"surfaced_in_digest": True, "prs_score": statement.excluded.prs_score},
         )
     )
-    existing = result.scalar_one_or_none()
-    if existing is None:
-        interaction = UserContentInteraction(
-            user_id=user_id,
-            content_item_id=content_item_id,
-            was_suggested=was_suggested,
-        )
-        session.add(interaction)
-        await session.flush()
 
 
-async def _mark_surfaced_in_digest(
-    user_id: uuid.UUID,
-    content_item_id: uuid.UUID,
-    prs: float,
-    session: AsyncSession,
-) -> None:
-    result = await session.execute(
-        select(UserContentInteraction).where(
-            UserContentInteraction.user_id == user_id,
-            UserContentInteraction.content_item_id == content_item_id,
-        )
-    )
-    interaction = result.scalar_one_or_none()
-    if interaction:
-        interaction.surfaced_in_digest = True
-        interaction.prs_score = prs
-    else:
-        interaction = UserContentInteraction(
-            user_id=user_id,
-            content_item_id=content_item_id,
-            surfaced_in_digest=True,
-            prs_score=prs,
-        )
-        session.add(interaction)
-    await session.flush()
+async def _brief_selected(placed, pending, payloads) -> None:
+    """A single latency allowance for all optional briefings, in display order."""
+    try:
+        async with asyncio.timeout(6):
+            for item, _, _ in placed:
+                group = pending.get(item.id)
+                if group:
+                    payloads[item.id]["story_briefing"] = await _brief_group(group)
+    except TimeoutError:
+        logger.info("Briefing deadline reached, keeping source links")
+
+
+async def _brief_group(items: list[ContentItem]) -> str | None:
+    primary = items[0]
+    if any(item.owner_user_id for item in items):
+        return None
+    cluster = range(len(items))
+    # Cached LLM briefing (optional polish — the card ships either way).
+    briefs = "\n\n".join(f"- {items[idx].summary_brief or items[idx].title}" for idx in cluster[:5])
+    cache_key = f"synth:{hashlib.sha256(briefs.encode()).hexdigest()[:32]}"
+    try:
+        from app.utils.cache import cache_get, cache_set
+
+        synthesized = await cache_get(cache_key)
+        if synthesized is None:
+            from app.services.summarization.groq_client import LLMSummarizer
+            from app.services.summarization.groq_client import SummarizationResult as SR
+
+            summarizer = LLMSummarizer()
+            pseudo_results = [
+                SR(
+                    headline=items[idx].summary_headline or items[idx].title,
+                    brief=items[idx].summary_brief or "",
+                    detailed=items[idx].summary_detailed or "",
+                    depth_score=items[idx].content_depth_score or 0.5,
+                    is_original_reporting=items[idx].is_original_reporting or False,
+                    has_citations=items[idx].has_citations,
+                    topic_clusters=items[idx].topic_clusters or [],
+                    reading_time_minutes=items[idx].reading_time_minutes or 5,
+                )
+                for idx in cluster[:5]
+            ]
+            topic_label = (primary.topic_clusters or [primary.title])[0]
+            logger.info("pipeline stage=briefing model_requests=1")
+            synthesized = await summarizer.synthesize_topic(pseudo_results, topic_label)
+            if synthesized:
+                await cache_set(cache_key, synthesized, ttl_seconds=7 * 24 * 3600)
+        return synthesized or None
+    except Exception as e:
+        logger.debug(f"Synthesis failed (non-fatal): {e}")
+
+    return None
 
 
 _EARLY_PROMPTS: list[dict] = [
@@ -922,7 +1001,7 @@ async def _adjust_digest_preferences(user: User, session: AsyncSession) -> None:
         if div_row and div_row[1] > 10:
             diversity_ratio = div_row[0] / max(1, div_row[1])
             # Narrow focus (low diversity) → boost serendipity; broad → reduce slightly
-            if diversity_ratio < 0.3 and user.serendipity_percentage < 25:
+            if diversity_ratio < 0.3 and 0 < user.serendipity_percentage < 25:
                 user.serendipity_percentage = min(25, user.serendipity_percentage + 3)
                 logger.info(
                     f"Increased serendipity to {user.serendipity_percentage}% for user {user.id}"

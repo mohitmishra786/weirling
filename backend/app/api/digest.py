@@ -4,7 +4,7 @@ import uuid
 from datetime import UTC, datetime, timedelta
 from typing import cast
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status
 from fastapi.responses import HTMLResponse, RedirectResponse
 from pydantic import BaseModel, Field
 from sqlalchemy import select
@@ -87,24 +87,27 @@ async def _mark_opened(digest: Digest, session: AsyncSession, *, via: str = "app
 
 
 async def _mark_digest_opened_from_email(
-    user: User, item_id: uuid.UUID, session: AsyncSession
+    user: User, item_id: uuid.UUID, session: AsyncSession, edition: uuid.UUID | None
 ) -> None:
-    """A click on an item in the digest email opens that digest."""
-    digest = (
-        await session.execute(
-            select(Digest)
-            .join(DigestItem, DigestItem.digest_id == Digest.id)
-            .where(Digest.user_id == user.id, DigestItem.content_item_id == item_id)
-            .order_by(Digest.generated_at.desc())
-            .limit(1)
-        )
-    ).scalar_one_or_none()
-    if digest is not None:
-        await _mark_opened(digest, session, via="email")
+    query = (
+        select(Digest)
+        .join(DigestItem, DigestItem.digest_id == Digest.id)
+        .where(Digest.user_id == user.id, DigestItem.content_item_id == item_id)
+    )
+    if edition:
+        query = query.where(Digest.id == edition)
+    # Old links carried no edition. Do not guess between repeated articles.
+    matches = (await session.scalars(query.limit(2).with_for_update(of=Digest))).all()
+    if len(matches) == 1:
+        await _mark_opened(matches[0], session, via="email")
 
 
 async def _record_email_action(
-    user: User, item_id: uuid.UUID, action: str, session: AsyncSession
+    user: User,
+    item_id: uuid.UUID,
+    action: str,
+    session: AsyncSession,
+    edition: uuid.UUID | None = None,
 ) -> UserContentInteraction:
     """Upsert the interaction row for a one-click email action (UX-04)."""
     result = await session.execute(
@@ -136,12 +139,19 @@ async def _record_email_action(
 
     await session.flush()
     await product_metrics.track_interaction(session, before, interaction)
-    await _mark_digest_opened_from_email(user, item_id, session)
+    await _mark_digest_opened_from_email(user, item_id, session, edition)
+    if edition and action in ("up", "down"):
+        await product_metrics.edition_rating(session, user.id, edition, item_id, action == "up")
     return interaction
 
 
 def _confirmation_page(
-    action: str, user_id: uuid.UUID, item_id: uuid.UUID, exp: int, sig: str
+    action: str,
+    user_id: uuid.UUID,
+    item_id: uuid.UUID,
+    exp: int,
+    sig: str,
+    edition: uuid.UUID | None = None,
 ) -> HTMLResponse:
     """A one-tap confirmation page for mutating email actions.
 
@@ -168,7 +178,9 @@ def _confirmation_page(
         "Opening the article…" if action == "open" else "Confirm your feedback for this article:"
     )
     target = html.escape(
-        f"/api/v1/digest/e/{action}/{item_id}?uid={user_id}&exp={exp}&sig={sig}", quote=True
+        f"/api/v1/digest/e/{action}/{item_id}?uid={user_id}&exp={exp}&sig={sig}"
+        + (f"&edition={edition}" if edition else ""),
+        quote=True,
     )
     return HTMLResponse(
         f"""<!DOCTYPE html>
@@ -207,6 +219,7 @@ async def _verify_email_action(
     exp: int,
     sig: str,
     session: AsyncSession,
+    edition: uuid.UUID | None,
 ) -> tuple[User, ContentItem]:
     """Shared validation for the GET and POST email-action handlers."""
     # Allowlist the path parameter before anything else: every later use of
@@ -220,7 +233,7 @@ async def _verify_email_action(
     except (ValueError, TypeError):
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Bad uid")
 
-    if not verify_action(uid, item_id, action, exp, sig):
+    if not verify_action(uid, item_id, action, exp, sig, edition=edition):
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid or expired link"
         )
@@ -237,11 +250,13 @@ async def _verify_email_action(
     return user, content
 
 
-def _reader_redirect(content: ContentItem) -> RedirectResponse:
+def _reader_redirect(content: ContentItem, edition: uuid.UUID | None) -> RedirectResponse:
     # The redirect target is built from the operator-configured frontend URL
     # and the database row's canonical id — never from a raw request string
     # (CodeQL py/url-redirect).
     reader_url = f"{get_settings().frontend_url.rstrip('/')}/read/{content.id}"
+    if edition:
+        reader_url += f"?edition={edition}"
     return RedirectResponse(url=reader_url, status_code=303)
 
 
@@ -266,6 +281,7 @@ async def email_action_link(
     uid: str = Query(...),
     exp: int = Query(...),
     sig: str = Query(...),
+    edition: uuid.UUID | None = None,
     session: AsyncSession = Depends(get_db),
 ) -> Response:
     """Signed one-click email actions: open / thumbs up / thumbs down / save.
@@ -278,8 +294,8 @@ async def email_action_link(
     lands in the reader; a scanner sees inert HTML. That covers 'open' too
     (#257), so prefetches don't count as reads.
     """
-    user, content = await _verify_email_action(action, item_id, uid, exp, sig, session)
-    return _confirmation_page(action, user.id, content.id, exp, sig)
+    user, content = await _verify_email_action(action, item_id, uid, exp, sig, session, edition)
+    return _confirmation_page(action, user.id, content.id, exp, sig, edition)
 
 
 @router.post("/e/{action}/{item_id}")
@@ -289,17 +305,18 @@ async def email_action_submit(
     uid: str = Query(...),
     exp: int = Query(...),
     sig: str = Query(...),
+    edition: uuid.UUID | None = None,
     session: AsyncSession = Depends(get_db),
 ) -> RedirectResponse:
     """Record an email action (form POST from the interstitial page)."""
     if action not in POST_ONLY_ACTIONS:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Unknown action")
-    user, content = await _verify_email_action(action, item_id, uid, exp, sig, session)
+    user, content = await _verify_email_action(action, item_id, uid, exp, sig, session, edition)
 
-    interaction = await _record_email_action(user, content.id, action, session)
+    interaction = await _record_email_action(user, content.id, action, session, edition)
     if action not in MUTATING_ACTIONS:  # open: nothing for the interest graph
         _log_email_action(action, user.id, content.id)
-        return _reader_redirect(content)
+        return _reader_redirect(content, edition)
     # Commit before dispatching so the worker's own session can see the row
     # (get_db commits only after the response is returned — the task could
     # otherwise run first and find nothing).
@@ -308,7 +325,7 @@ async def email_action_submit(
 
     update_interest_graph_for_interaction.delay(str(interaction.id))
     _log_email_action(action, user.id, content.id)
-    return _reader_redirect(content)
+    return _reader_redirect(content, edition)
 
 
 def _topic_confirmation_page(action: str, uid: str, topic: str, exp: int, sig: str) -> HTMLResponse:
@@ -481,6 +498,7 @@ async def digest_vs_newest(
 
 @router.get("/latest", response_model=DigestRead)
 async def get_latest_digest(
+    request: Request,
     session: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ) -> DigestRead:
@@ -494,12 +512,13 @@ async def get_latest_digest(
     if not digest:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="No digest found")
 
-    await _mark_viewed(digest, session)
-    return await _build_digest_read(digest, session)
+    demo_session = _demo_session(request, current_user)
+    return await _build_digest_read(digest, session, demo_session)
 
 
 @router.get("/history", response_model=list[DigestRead])
 async def get_digest_history(
+    request: Request,
     page: int = Query(1, ge=1),
     limit: int = Query(10, ge=1, le=50),
     session: AsyncSession = Depends(get_db),
@@ -513,7 +532,8 @@ async def get_digest_history(
         .limit(limit)
     )
     digests = list(result.scalars().all())
-    return [await _build_digest_read(d, session) for d in digests]
+    demo_session = _demo_session(request, current_user)
+    return [await _build_digest_read(d, session, demo_session) for d in digests]
 
 
 @router.get("/emerging", response_model=list[dict])
@@ -642,6 +662,7 @@ async def generate_digest(
 
 @router.get("/{digest_id}", response_model=DigestRead)
 async def get_digest(
+    request: Request,
     digest_id: uuid.UUID,
     session: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
@@ -652,8 +673,8 @@ async def get_digest(
     digest = result.scalar_one_or_none()
     if not digest:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Digest not found")
-    await _mark_viewed(digest, session)
-    return await _build_digest_read(digest, session)
+    demo_session = _demo_session(request, current_user)
+    return await _build_digest_read(digest, session, demo_session)
 
 
 class FeedbackPromptRead(BaseModel):
@@ -755,45 +776,124 @@ async def dismiss_digest_prompt(
     return FeedbackPromptRead.model_validate(prompt)
 
 
-async def _mark_viewed(digest: Digest, session: AsyncSession) -> None:
-    """The owner opened this digest: its items were shown (#154).
+class Exposure(BaseModel):
+    content_ids: list[uuid.UUID] = Field(min_length=1, max_length=50)
 
-    The learner only treats a skipped item as a negative once the digest was
-    actually seen; without this flag every skip looked "unseen".
-    """
+
+@router.post("/{digest_id}/exposure", status_code=204)
+async def record_exposure(
+    digest_id: uuid.UUID,
+    body: Exposure,
+    session: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+) -> Response:
+    """Only cards that entered the visible viewport are eligible for skip learning."""
     from sqlalchemy import update
 
     from app.models.digest import DigestImpression
 
-    await _mark_opened(digest, session)
-
+    digest = await session.scalar(
+        select(Digest)
+        .where(Digest.id == digest_id, Digest.user_id == current_user.id)
+        .with_for_update()
+    )
+    if digest is None:
+        raise HTTPException(status_code=404, detail="Digest not found")
     await session.execute(
         update(DigestImpression)
         .where(
             DigestImpression.digest_id == digest.id,
-            DigestImpression.user_id == digest.user_id,
+            DigestImpression.user_id == current_user.id,
+            DigestImpression.content_item_id.in_(body.content_ids),
             DigestImpression.viewed.is_(False),
         )
         .values(viewed=True)
-        .execution_options(synchronize_session=False)
+    )
+    if not digest.opened and await session.scalar(
+        select(DigestItem.id)
+        .where(DigestItem.digest_id == digest_id, DigestItem.content_item_id.in_(body.content_ids))
+        .limit(1)
+    ):
+        await _mark_opened(digest, session)
+    return Response(status_code=204)
+
+
+def _demo_session(request: Request, user: User) -> str | None:
+    if not user.is_demo:
+        return None
+    return (
+        getattr(request.state, "session_id", None)
+        or request.headers.get("x-session-id")
+        or "demo_session"
     )
 
 
-async def _build_digest_read(digest: Digest, session: AsyncSession) -> DigestRead:
+async def _build_digest_read(
+    digest: Digest, session: AsyncSession, demo_session: str | None = None
+) -> DigestRead:
     items_result = await session.execute(
         select(DigestItem).where(DigestItem.digest_id == digest.id).order_by(DigestItem.position)
     )
     digest_items = list(items_result.scalars().all())
 
     content_ids = [di.content_item_id for di in digest_items]
+    from app.services.display_policy import may_display_full_text
+    from app.services.feed_identity import visible_item_filter
+
+    coverage = dict(digest.coverage or {})
+    coverage.pop("omissions", None)  # private lookup, never part of the payload
+    outside = [uuid.UUID(key) for key in coverage.pop("outside_ids", [])]
     content_map: dict = {}
-    if content_ids:
+    if content_ids or outside:
         from app.services.takedown import not_blocked_filter
 
         content_result = await session.execute(
-            select(ContentItem).where(ContentItem.id.in_(content_ids), not_blocked_filter())
+            select(ContentItem).where(
+                ContentItem.id.in_(content_ids + outside),
+                visible_item_filter(digest.user_id),
+                not_blocked_filter(),
+            )
         )
         content_map = {c.id: c for c in content_result.scalars().all()}
+
+    if coverage:
+        coverage["outside"] = [
+            {
+                "id": str(key),
+                "title": content_map[key].title,
+                "minutes": content_map[key].reading_time_minutes,
+            }
+            for key in outside
+            if key in content_map
+        ]
+    states = {}
+    if content_map:
+        result = await session.execute(
+            select(
+                UserContentInteraction.content_item_id,
+                UserContentInteraction.saved,
+                UserContentInteraction.explicit_rating,
+            ).where(
+                UserContentInteraction.user_id == digest.user_id,
+                UserContentInteraction.content_item_id.in_(content_ids),
+            )
+        )
+        states = {key: (saved, rating) for key, saved, rating in result}
+        if demo_session:
+            import json
+
+            from app.utils.cache import get_redis
+
+            try:
+                overlays = await get_redis().mget(
+                    [f"demo_sandbox:{demo_session}:interaction:{key}" for key in content_ids]
+                )
+                for key, raw in zip(content_ids, overlays, strict=True):
+                    if raw:
+                        state = json.loads(raw)
+                        states[key] = (state.get("saved", False), state.get("explicit_rating"))
+            except Exception:
+                logger.warning("Demo interaction cache unavailable")
 
     item_reads = []
     for di in digest_items:
@@ -802,6 +902,10 @@ async def _build_digest_read(digest: Digest, session: AsyncSession) -> DigestRea
             continue
         item_reads.append(
             DigestItemRead(
+                original_only=not content.full_text
+                or not may_display_full_text(content, digest.user_id),
+                saved=states.get(di.content_item_id, (False, None))[0],
+                explicit_rating=states.get(di.content_item_id, (False, None))[1],
                 id=di.id,
                 digest_id=di.digest_id,
                 content_item_id=di.content_item_id,
@@ -819,6 +923,7 @@ async def _build_digest_read(digest: Digest, session: AsyncSession) -> DigestRea
         generated_at=digest.generated_at,
         delivered_at=digest.delivered_at,
         delivery_method=digest.delivery_method,
+        coverage=coverage or None,
         section_counts=digest.section_counts or {},
         opened=digest.opened,
         total_items=digest.total_items,

@@ -142,6 +142,14 @@ async def test_signup_and_reading_events_and_digest_opened_flag(client, db_sessi
 
     body = (await client.get(f"/api/v1/digest/{digest_id}", headers=headers)).json()
     assert body["ask_top5"] is True
+    assert not body["opened"]
+    for _ in range(2):
+        seen = await client.post(
+            f"/api/v1/digest/{digest_id}/exposure",
+            headers=headers,
+            json={"content_ids": [str(item_id)]},
+        )
+        assert seen.status_code == 204
     db_session.expire_all()
     assert (await db_session.get(Digest, digest_id)).opened is True  # was never set before
     await client.get(f"/api/v1/digest/{digest_id}", headers=headers)
@@ -281,3 +289,81 @@ async def test_events_are_exported_and_deleted_with_the_account(client, db_sessi
     with patch("app.utils.email.send_email", AsyncMock(return_value=True)):
         assert (await client.delete("/api/v1/account", headers=headers)).status_code == 204
     assert await _events(db_session, user_id=uid) == []
+
+
+@pytest.mark.asyncio
+async def test_activation_counts_one_story_and_includes_unfinished_accounts(
+    db_session, hosted, monkeypatch
+):
+    monkeypatch.setattr(get_settings(), "demo_mode", True)
+    monkeypatch.setattr(get_settings(), "demo_user_email", "test3@example.org")
+    from app.models.user import User
+
+    users = [
+        User(
+            email=f"test{i}@example.org",
+            hashed_password="x",
+            digest_frequency="weekly",
+            created_at=NOW - timedelta(days=d),
+        )
+        for i, d in enumerate([16, 2, 0, 18])
+    ]
+    db_session.add_all(users)
+    await db_session.flush()
+    digest = await _digest_with_items(db_session, users[0].id, n=1)
+    item = await db_session.scalar(
+        select(DigestItem.content_item_id).where(DigestItem.digest_id == digest.id)
+    )
+    await pm.edition_rating(db_session, users[1].id, digest.id, item, True)
+    await db_session.flush()
+    assert not await _events(db_session, "edition_rating", users[1].id)
+    await db_session.refresh(users[0])
+    for delay in (timedelta(minutes=2), timedelta(days=8)):
+        db_session.add(
+            ProductEvent(
+                user_id=users[0].id,
+                event="edition_rating",
+                props={"useful": True},
+                created_at=users[0].created_at + delay,
+            )
+        )
+    await db_session.flush()
+    assert await pm.activation(db_session, NOW) == [
+        {
+            "cadence": "weekly",
+            "eligible": 2,
+            "useful": 1,
+            "unanswered": 1,
+            "median_minutes": 2,
+            "mature": 1,
+            "week_two": 1,
+        }
+    ]
+
+
+@pytest.mark.asyncio
+async def test_digest_interactions_are_private(client, db_session, hosted):
+    from app.models.content import UserContentInteraction
+
+    uid, headers = await _signup(client, db_session)
+    other, _ = await _signup(client, db_session)
+    digest = await _digest_with_items(db_session, uid, 2)
+    ids = list(
+        await db_session.scalars(
+            select(DigestItem.content_item_id)
+            .where(DigestItem.digest_id == digest.id)
+            .order_by(DigestItem.position)
+        )
+    )
+    for key, owner in zip(ids, [uid, other], strict=True):
+        db_session.add(
+            UserContentInteraction(
+                content_item_id=key, user_id=owner, saved=True, explicit_rating=1
+            )
+        )
+    await db_session.commit()
+    items = (await client.get("/api/v1/digest/latest", headers=headers)).json()["items"]
+    assert [(item["saved"], item["explicit_rating"]) for item in items] == [
+        (True, 1),
+        (False, None),
+    ]

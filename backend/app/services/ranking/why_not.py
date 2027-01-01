@@ -9,6 +9,7 @@ item was ever in one of the user's digests, and if not, why not.
 from __future__ import annotations
 
 import uuid
+from datetime import UTC, datetime, timedelta
 
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -93,7 +94,11 @@ async def explain_item(user: User, item: ContentItem, session: AsyncSession) -> 
     )
     latest = (
         await session.execute(
-            select(Digest.id, Digest.generated_at)
+            select(
+                Digest.id,
+                Digest.generated_at,
+                Digest.coverage["omissions"][str(item.id)].astext.label("reason"),
+            )
             .where(Digest.user_id == user.id)
             .order_by(Digest.generated_at.desc())
             .limit(1)
@@ -107,7 +112,21 @@ async def explain_item(user: User, item: ContentItem, session: AsyncSession) -> 
             )
         ).scalar()
 
-    if shown is not None:
+    reasons = {
+        "grouped": "Another report on the same story represented this item.",
+        "relevance": "This item had a weaker topic match in that edition’s candidate pool.",
+        "over_budget": "Its estimated reading time exceeded the full edition budget.",
+        "shortlist": "It fell outside the shortlist after applying time, source and ranking limits.",
+        "layout": "It reached the shortlist but did not fit the final mix, count and time limits.",
+    }
+    if (
+        latest
+        and latest.reason in reasons
+        and latest.generated_at >= datetime.now(UTC) - timedelta(days=14)
+    ):
+        verdict = "omitted"
+        message = f"Your latest edition · {reasons[latest.reason]} The score below is current."
+    elif shown is not None:
         verdict = "shown"
         message = f"It was in your digest on {shown.generated_at:%B %d}, at position {shown.position + 1}."
     elif not item.rankable:
@@ -122,17 +141,14 @@ async def explain_item(user: User, item: ContentItem, session: AsyncSession) -> 
         verdict = "ranked_below_cutoff"
         message = (
             f"It scored {scored.prs:.2f}; the lowest item in your latest digest scored "
-            f"{float(cutoff):.2f}, so it didn't make the cut."
+            f"{float(cutoff):.2f}. This compares today’s score with that edition. The original reason is unknown."
         )
     elif latest is None:
         verdict = "no_digest_yet"
         message = "You don't have a digest yet; this is how it would score today."
     else:
         verdict = "outside_window"
-        message = (
-            "It scores well enough today, but it wasn't among the newest items when your "
-            "digests were built (or it arrived after the latest one)."
-        )
+        message = "The original selection reason is unavailable. This score reflects your interests today."
 
     return {
         "content_id": str(item.id),

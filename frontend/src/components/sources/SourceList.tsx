@@ -106,7 +106,10 @@ export function SourceList({ sources, onUpdated, onDeleted }: SourceListProps) {
                   : "No successful fetch yet"}
                 {s.last_error_at ? ` · Last error ${new Date(s.last_error_at).toLocaleDateString()}` : ""}
                 {" · "}
-                {s.items_per_week} this week
+                {s.items_per_week} in the last 7 days
+                {s.latest_article_at && ` · Latest arrival ${new Date(s.latest_article_at).toLocaleString()}`}
+                {s.health === "healthy" && s.last_fetched_at && !s.items_per_week && " · Checked successfully, no new posts this week"}
+                {s.is_active && s.next_poll_at && s.health !== "healthy" && ` · Retry scheduled for ${new Date(s.next_poll_at).toLocaleString()}`}
                 {" · "}
                 Relevance {Math.round(s.trust_weight * 100)}%
               </div>

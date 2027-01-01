@@ -142,3 +142,19 @@ def test_every_beat_task_is_routed_to_a_named_queue():
         task = entry["task"]
         matched = [r for pattern, r in routes.items() if fnmatch.fnmatch(task, pattern)]
         assert matched and matched[0].get("queue"), f"{name}: {task} has no queue route"
+
+
+@pytest.mark.asyncio
+async def test_omission_lookups_expire_before_aggregate_counts(db_session):
+    from app.models.digest import Digest
+
+    await _seed(db_session)
+    user = (await db_session.scalars(select(User))).first()
+    digest = Digest(
+        user_id=user.id, generated_at=OLD, coverage={"omissions": {"x": "grouped"}, "grouped": 1}
+    )
+    db_session.add(digest)
+    await db_session.commit()
+    await _run()
+    await db_session.refresh(digest)
+    assert digest.coverage == {"grouped": 1}

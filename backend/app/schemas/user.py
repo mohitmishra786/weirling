@@ -59,7 +59,7 @@ class UserUpdate(BaseModel):
     # False locks digest_time_morning to the explicit value above; True hands
     # the send time back to the learned-histogram job (UX-03).
     send_time_auto: bool | None = None
-    digest_max_items: int | None = None
+    digest_max_items: int | None = Field(default=None, ge=5, le=30)
     # False locks digest_max_items to the explicit value above; True hands the
     # length back to the learner (UX-02).
     digest_length_auto: bool | None = None

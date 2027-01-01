@@ -70,7 +70,7 @@ export const COLLECTED: CollectedTable[] = [
       { field: "weights_version", what: "Which version of the ranking model scored it.", why: "Comparing model versions fairly." },
       { field: "exploration", what: "Whether it was a deliberate 'try something new' pick.", why: "So exploration doesn't bias the learning." },
       { field: "propensity", what: "How likely that pick was.", why: "Correcting for exploration when learning." },
-      { field: "viewed", what: "Whether you opened the digest it was in.", why: "An item in a digest you never opened isn't counted as ignored." },
+      { field: "viewed", what: "Whether the story card entered the visible area of your digest.", why: "Keeping unseen stories out of ranking feedback." },
       { field: "team", what: "Which ranking chose it, in a head-to-head test digest.", why: "Measuring whether Weirling's ranking beats newest-first." },
       { field: "shown_at", what: "When it was shown.", why: "Timing and the 90-day clean-up." },
     ],
@@ -87,6 +87,7 @@ export const COLLECTED: CollectedTable[] = [
       { field: "delivered_at", what: "When it was emailed, if it was.", why: "Not emailing the same digest twice." },
       { field: "delivery_method", what: "In the app or by email.", why: "Delivery bookkeeping." },
       { field: "section_counts", what: "How many items each section had.", why: "Showing the digest layout." },
+      { field: "coverage", what: "Time budget, story and source error counts, up to three identifiers for longer reads, and a temporary per-story omission reason removed by the daily job after 14 days.", why: "Explain omissions and let you reopen stories that did not fit." },
       { field: "opened", what: "Whether you opened it.", why: "Learning your digest length and send time; pausing nudges." },
       { field: "total_items", what: "How many items it had.", why: "Skipping near-empty emails." },
       { field: "created_at", what: "When the record was created.", why: "Database bookkeeping." },
@@ -97,7 +98,7 @@ export const COLLECTED: CollectedTable[] = [
     table: "product_events",
     title: "Product events (hosted service only)",
     summary:
-      "On the hosted service, one row for each of these moments: signing up, finishing onboarding, adding sources, a digest being sent or opened, opening or finishing an article, rating, saving, answering 'how many of the top 5 did you want?', subscribing and cancelling. Self-hosted instances record none by default (PRODUCT_METRICS), and nothing is sent to any third party.",
+      "On the hosted service, one row for each of these moments: signing up, finishing onboarding, adding sources, a digest being sent or opened, opening or finishing an article, rating, saving, answering 'how many of the top 5 did you want?', subscribing and cancelling. Self-hosted instances record none by default (PRODUCT_METRICS), and these events stay on the server. The hosted site separately uses Cloudflare for performance measurements.",
     retention:
       "Kept while your account exists and deleted with it. Daily totals with no account attached are kept for trends.",
     fields: [

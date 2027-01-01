@@ -243,3 +243,19 @@ async def test_single_user_never_touches_collaborative_paths(db_session):
 
     items = await get_collaborative_warmup_items(user, limit=10, session=db_session)
     assert items == []
+
+
+@pytest.mark.asyncio
+async def test_coverage_includes_over_budget_and_failed_sources(db_session):
+    user, source = await _seed(db_session)
+    source.fetch_error_count = 1
+    user.digest_minutes = 5
+    user.serendipity_percentage = 0
+    await db_session.flush()
+    digest = await build_digest(user, db_session)
+    coverage = digest.coverage
+    assert coverage["failed"] == 1
+    assert coverage["over_budget"] > 0 and coverage["outside_ids"]
+    assert coverage["considered"] == sum(
+        coverage[k] for k in ("selected", "grouped", "other", "over_budget")
+    )
