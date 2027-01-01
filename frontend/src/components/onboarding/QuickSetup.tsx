@@ -23,7 +23,7 @@ export function QuickSetup({onDone}: {onDone: () => void}) {
   useEffect(() => {
     let active = true;
     api.sources.list().then(rows => {
-      if (active) setExisting(rows.filter(row => row.is_active).length);
+      if (active) setExisting(n => Math.max(n, rows.filter(row => row.is_active).length));
     }).catch(() => { if (active) setError("Could not check existing feeds. Refresh to retry."); });
     return () => { active = false; };
   }, []);
@@ -39,8 +39,14 @@ export function QuickSetup({onDone}: {onDone: () => void}) {
           setUrl("");
         }
         if (packs.length) {
-          await subscribePacks(packs);
-          setExisting(n => n + 1);
+          const count = await subscribePacks(packs);
+          if (!count && !existing && !url.trim()) {
+            const active = (await api.sources.list()).filter(row => row.is_active).length;
+            if (!active) throw new Error("No active feeds found. Choose another pack or add a feed");
+            setExisting(active);
+          } else {
+            setExisting(n => n + count);
+          }
           setPacks([]);
         }
         setReady(true);
